@@ -22,6 +22,15 @@ conversation, including page citations that open the PDF at the cited passage.
   runs below. Under the composer is what the document has cost with each service
   (for example "OpenAI $0.0042 · Anthropic $0.0310"); hovering a service shows the
   cost by model.
+  - **History marks** run down the left edge of the conversation, a short rule for
+    each section of it. The guide names each section in one to three words as it
+    goes. Conversations from before this feature get names worked out from their
+    words. Hovering the strip (on iPad, tapping it) widens it into a list of those
+    names, with the rules as bullets. Pressing a name scrolls back to where that
+    section starts.
+  - **Hide replies**, under that list, hides the guide's side of the conversation and
+    leaves only your own messages. **Show replies** brings the guide's side back, and
+    so does sending your next message.
 - **Document** (right). Hush's editor. Your own messages in the conversation can be
   dragged into it by their grip (⠿). A text selection inside one of your messages can
   be dragged on its own. **Add to document** puts a message at the caret; while part
