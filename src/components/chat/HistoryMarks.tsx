@@ -1,4 +1,4 @@
-// The history marks: a narrow strip down the left of the conversation with
+// The history marks: a narrow column down the left of the conversation with
 // a short rule for each of its sections (lib/ai/topics.ts), the one in view
 // drawn in the accent colour. Opened, it widens into a list, each rule the
 // bullet of its section's label of a word or three, and pressing one
@@ -8,11 +8,13 @@
 // next message, or opening another document brings them back
 // (`repliesHidden` in lib/store.ts).
 //
-// It widens over the messages rather than pushing them aside, so nothing
-// moves under the pointer. A mouse opens it by resting on it for a moment,
-// so a pointer only passing through doesn't. A finger opens it with a tap
-// (that tap does nothing else), and a tap outside closes it. The keyboard
-// opens it by tabbing into it (chat.css).
+// It widens in the layout, pushing the conversation to the right, while the
+// labels fade in. The conversation rewraps as it narrows, so for the length
+// of the transition the message being read is held where it was
+// (`holdPlace`). A mouse opens it by resting on it for a moment, so a
+// pointer only passing through doesn't, and closes it a moment after
+// leaving. A finger opens it with a tap (that tap does nothing else), and a
+// tap outside closes it. Tabbing into it opens it too.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { EyeIcon, EyeOffIcon } from "../Icons";
 
@@ -23,7 +25,12 @@ export interface Mark {
   anchor: string;
 }
 
-const HOVER_DELAY_MS = 110;
+type OpenBy = "hover" | "touch" | "focus";
+
+const OPEN_DELAY_MS = 150;
+const CLOSE_DELAY_MS = 120;
+/** A little longer than the column's width transition (chat.css). */
+const TRANSITION_MS = 300;
 /** How far below the top of the conversation a section's start may be and
  *  still count as the one being read. */
 const READING_LINE = 48;
@@ -34,6 +41,29 @@ function anchorEl(scroller: HTMLElement, id: string): HTMLElement | null {
 
 function topIn(scroller: HTMLElement, el: HTMLElement): number {
   return el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+}
+
+/** Where the reader is in the conversation, to come back to after its
+ *  layout changes: its end, if they're at it; otherwise the first message
+ *  (of those `which` matches) that starts in view, or failing that the one
+ *  across the top, at the same distance from the top. Returns the function
+ *  that scrolls back there. */
+export function holdPlace(scroller: HTMLElement, which = "[data-msg]"): () => void {
+  const atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
+  const top = scroller.getBoundingClientRect().top;
+  let el: HTMLElement | null = null;
+  let offset = 0;
+  for (const m of scroller.querySelectorAll<HTMLElement>(which)) {
+    const r = m.getBoundingClientRect();
+    if (r.bottom <= top) continue;
+    if (r.top >= top + scroller.clientHeight) break;
+    [el, offset] = [m, r.top - top];
+    if (r.top >= top) break;
+  }
+  return () => {
+    if (atEnd) scroller.scrollTop = scroller.scrollHeight;
+    else if (el?.isConnected) scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - offset;
+  };
 }
 
 export function HistoryMarks({
@@ -48,13 +78,38 @@ export function HistoryMarks({
   onToggle: () => void;
 }) {
   const [active, setActive] = useState(0);
-  const [openBy, setOpenBy] = useState<"hover" | "touch" | null>(null);
+  const [openBy, setOpenBy] = useState<OpenBy | null>(null);
+  const openRef = useRef<OpenBy | null>(null);
   const nav = useRef<HTMLElement>(null);
   const list = useRef<HTMLOListElement>(null);
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holding = useRef(0);
   const swallowClick = useRef(false);
   // Until a jump's scroll arrives, the mark pressed stays lit.
   const jumping = useRef<{ index: number; target: number; until: number } | null>(null);
+
+  const stopHolding = () => cancelAnimationFrame(holding.current);
+
+  /** Open or close, holding the reader's place while the column's width,
+   *  and so the conversation's, changes. */
+  const change = useCallback(
+    (next: OpenBy | null) => {
+      const was = openRef.current;
+      openRef.current = next;
+      setOpenBy(next);
+      const sc = scroller.current;
+      if (!sc || Boolean(was) === Boolean(next)) return;
+      const restore = holdPlace(sc);
+      const until = performance.now() + TRANSITION_MS;
+      cancelAnimationFrame(holding.current);
+      const step = () => {
+        restore();
+        if (performance.now() < until) holding.current = requestAnimationFrame(step);
+      };
+      holding.current = requestAnimationFrame(step);
+    },
+    [scroller],
+  );
 
   const track = useCallback(() => {
     const sc = scroller.current;
@@ -101,7 +156,7 @@ export function HistoryMarks({
     };
   }, [scroller, track]);
 
-  // A list longer than the strip scrolls, keeping the lit mark in view.
+  // A list longer than the column scrolls, keeping the lit mark in view.
   useEffect(() => {
     const box = list.current;
     const el = box?.querySelector<HTMLElement>(".history-mark.active");
@@ -114,20 +169,30 @@ export function HistoryMarks({
   useEffect(() => {
     if (openBy !== "touch") return;
     const away = (e: PointerEvent) => {
-      if (!nav.current?.contains(e.target as Node)) setOpenBy(null);
+      if (!nav.current?.contains(e.target as Node)) change(null);
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
-  }, [openBy]);
+  }, [openBy, change]);
 
-  useEffect(() => () => {
-    if (hoverTimer.current) clearTimeout(hoverTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+      cancelAnimationFrame(holding.current);
+    },
+    [],
+  );
+
+  const later = (fn: () => void, ms: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(fn, ms);
+  };
 
   const jump = (index: number) => {
     const sc = scroller.current;
     const el = sc && anchorEl(sc, marks[index].anchor);
     if (!sc || !el) return;
+    stopHolding();
     const target = Math.min(Math.max(0, topIn(sc, el) - 12), sc.scrollHeight - sc.clientHeight);
     jumping.current = { index, target, until: Date.now() + 1200 };
     setActive(index);
@@ -135,7 +200,6 @@ export function HistoryMarks({
     const near = sc.clientHeight * 0.6;
     if (Math.abs(target - sc.scrollTop) > near * 2) sc.scrollTop = target + (target < sc.scrollTop ? near : -near);
     sc.scrollTo({ top: target, behavior: "smooth" });
-    if (openBy === "touch") setOpenBy(null);
   };
 
   return (
@@ -145,18 +209,17 @@ export function HistoryMarks({
       aria-label="Sections of the conversation"
       onPointerEnter={(e) => {
         if (e.pointerType !== "mouse") return;
-        if (hoverTimer.current) clearTimeout(hoverTimer.current);
-        hoverTimer.current = setTimeout(() => setOpenBy((o) => o ?? "hover"), HOVER_DELAY_MS);
+        later(() => !openRef.current && change("hover"), openRef.current ? 0 : OPEN_DELAY_MS);
       }}
       onPointerLeave={(e) => {
         if (e.pointerType !== "mouse") return;
-        if (hoverTimer.current) clearTimeout(hoverTimer.current);
-        setOpenBy((o) => (o === "hover" ? null : o));
+        if (openRef.current === "hover") later(() => change(null), CLOSE_DELAY_MS);
+        else if (timer.current) clearTimeout(timer.current);
       }}
       onPointerDown={(e) => {
         swallowClick.current = false;
-        if (e.pointerType === "mouse" || openBy) return;
-        setOpenBy("touch");
+        if (e.pointerType === "mouse" || openRef.current) return;
+        change("touch");
         swallowClick.current = true;
       }}
       onClickCapture={(e) => {
@@ -165,10 +228,19 @@ export function HistoryMarks({
         e.preventDefault();
         e.stopPropagation();
       }}
+      onFocus={(e) => {
+        if (!openRef.current && e.target.matches(":focus-visible")) change("focus");
+      }}
+      onBlur={(e) => {
+        if (openRef.current === "focus" && !nav.current?.contains(e.relatedTarget as Node | null)) change(null);
+      }}
       onWheel={(e) => {
         // A list that doesn't scroll passes the wheel on to the conversation.
         const box = list.current;
-        if (box && box.scrollHeight <= box.clientHeight) scroller.current?.scrollBy({ top: e.deltaY });
+        if (box && box.scrollHeight <= box.clientHeight) {
+          stopHolding();
+          scroller.current?.scrollBy({ top: e.deltaY });
+        }
       }}
     >
       <div className="history-inner">
@@ -189,7 +261,7 @@ export function HistoryMarks({
           onClick={onToggle}
         >
           {hidden ? <EyeIcon size={12} /> : <EyeOffIcon size={12} />}
-          {hidden ? "Show replies" : "Hide replies"}
+          <span>{hidden ? "Show replies" : "Hide replies"}</span>
         </button>
       </div>
     </nav>

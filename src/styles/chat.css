@@ -43,38 +43,40 @@
 .source-x { border: none; background: none; padding: 4px 8px 4px 2px; color: var(--muted); cursor: pointer; display: inline-flex; }
 .source-x:hover { color: var(--danger); }
 
-.chat-body { flex: 1; min-height: 0; display: flex; position: relative; }
-.chat-scroll { flex: 1; min-width: 0; overflow-y: auto; padding: 18px 16px 12px 28px; display: flex; flex-direction: column; gap: 14px; }
+.chat-body { flex: 1; min-height: 0; display: flex; }
+.chat-scroll { flex: 1; min-width: 0; overflow-y: auto; padding: 18px 16px 12px 8px; display: flex; flex-direction: column; gap: 14px; }
 
 /* The history marks down the left of the conversation (HistoryMarks.tsx):
-   a rule for each section, and opened, a list of their labels with the
-   rules as bullets, over the messages. The toggle under the list shows
-   only while it's open. */
-.history { position: absolute; left: 0; top: 0; bottom: 0; z-index: 4; width: 22px; overflow: hidden; border-right: 1px solid transparent; transition: width 0.14s ease, background-color 0.14s, box-shadow 0.14s, border-color 0.14s; -webkit-user-select: none; user-select: none; }
-.history.open, .history:has(:focus-visible) { width: 200px; background: var(--bg-chat); border-right-color: var(--border-strong); box-shadow: 6px 0 18px -8px rgba(0, 0, 0, 0.22); }
-/* The list and its toggle sit centred; a list too long for the strip
+   a column with a rule for each section. Opened, it widens in the layout,
+   pushing the conversation to the right, and the sections' labels fade in
+   beside the rules, with the toggle under them. */
+.history { flex: none; width: 22px; overflow: hidden; border-right: 1px solid transparent; transition: width 0.22s ease, border-color 0.22s ease; -webkit-user-select: none; user-select: none; }
+.history.open { width: min(200px, 45%); border-right-color: var(--border); }
+/* The list and its toggle sit centred; a list too long for the column
    scrolls, with the toggle kept under it. */
-.history-inner { width: 200px; height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 12px 0; }
+.history-inner { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 12px 0; }
 .history-list { position: relative; flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; list-style: none; margin: 0; padding: 0; scrollbar-width: none; }
 .history-list::-webkit-scrollbar { display: none; }
 .history-mark { display: flex; align-items: center; gap: 9px; width: 100%; height: 20px; padding: 0 10px 0 6px; border: none; background: none; cursor: pointer; text-align: left; font-size: 11px; color: var(--fg-soft); }
 .history-rule { flex: none; width: 10px; height: 2px; border-radius: 1px; background: var(--border-strong); transition: background-color 0.12s; }
 .history-mark.active .history-rule { background: var(--accent); }
-.history-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity 0.12s; }
-.history-mark.active .history-label { color: var(--fg); }
+.history-mark.active .history-label { color: var(--fg); font-weight: 600; }
+/* Labels and toggle fade out at once on closing, and in a beat after the
+   column starts to widen. */
+.history-label, .history-toggle { opacity: 0; transition: opacity 0.1s ease; }
+.history-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.history-toggle { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; margin: 6px 8px 0 6px; padding: 7px 2px 2px; border: none; border-top: 1px solid var(--border); border-radius: 0; background: none; color: var(--muted); font-size: 11px; white-space: nowrap; cursor: pointer; text-align: left; visibility: hidden; transition: opacity 0.1s ease, visibility 0s linear 0.1s; }
+.history-toggle svg { flex: none; }
+.history-toggle span { overflow: hidden; text-overflow: ellipsis; }
+.history.open .history-label, .history.open .history-toggle { opacity: 1; visibility: visible; transition: opacity 0.2s ease 0.07s, visibility 0s; }
 @media (hover: hover) {
   .history-mark:hover .history-rule { background: var(--muted); }
   .history-mark:hover .history-label, .history-toggle:hover { color: var(--fg); }
 }
-.history-mark.active .history-label { font-weight: 600; }
-.history-toggle { flex: none; display: flex; align-items: center; gap: 6px; margin: 6px 8px 0 6px; padding: 7px 2px 2px; border: none; border-top: 1px solid var(--border); border-radius: 0; background: none; color: var(--muted); font-size: 11px; white-space: nowrap; cursor: pointer; text-align: left; opacity: 0; visibility: hidden; transition: opacity 0.12s, visibility 0s linear 0.12s; }
-.history.open .history-label, .history:has(:focus-visible) .history-label,
-.history.open .history-toggle, .history:has(:focus-visible) .history-toggle { opacity: 1; visibility: visible; transition-delay: 0s; }
 @media (pointer: coarse) {
   .history { width: 26px; }
   .history-mark { height: 30px; padding-left: 8px; font-size: 12px; }
   .history-toggle { font-size: 12px; padding-top: 10px; }
-  .chat-scroll { padding-left: 32px; }
 }
 
 .msg { max-width: 100%; }

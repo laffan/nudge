@@ -45,8 +45,9 @@ src/
                      documents that earlier versions named after their goal show
                      as Untitled (`shownTitle` in lib/documents.ts)
     chat/HistoryMarks
-                     the strip down the conversation's left: a rule per
-                     section, opening into a list of their names; Hide replies
+                     the column down the conversation's left: a rule per
+                     section, widening (and pushing the conversation over)
+                     into a list of their names; Hide replies
     chat/ReviewBar   the review bar under the goal: the latest review, its
                      points (Work on this, Item complete, Stop working), the
                      earlier reviews with their times
@@ -219,13 +220,23 @@ lib/documents.ts).
   parts: the reply's questions (weighted most), the rest of the reply, and the
   writer's answers. Each word counts once per part and is weighted by how rare it is
   in the conversation (TF-IDF over the sections). A pair that recurs scores more.
-- **The strip.** It is 22 px wide (26 px on touch screens) and sits over the left
-  padding of `.chat-scroll`. Opened, it widens to 200 px over the messages, so
-  nothing reflows.
-  - A mouse opens it after resting on it for 110 ms.
+- **The strip.** It is a column of its own in `.chat-body`, 22 px wide (26 px on
+  touch screens), beside `.chat-scroll`. Opened, it widens to 200 px (at most 45%
+  of the conversation's width) over 0.22 s, pushing the conversation to the right.
+  The labels and the toggle fade in a beat after it starts, and fade out at once on
+  closing.
+  - **Holding the place.** The conversation rewraps as it narrows or widens. So
+    that the reader doesn't lose their place, `holdPlace` notes the first message
+    that starts in view (or, failing that, the one across the top) and its
+    distance from the top, or that the reader was at the end. For 300 ms after
+    each change, every frame scrolls back there. Hide replies uses the same
+    function.
+  - A mouse opens it after resting on it for 150 ms, so a pointer passing through
+    doesn't, and closes it 120 ms after leaving.
   - A finger opens it with a tap, and that tap does nothing else. A tap outside
     closes it.
-  - Tabbing into it opens it too (`:has(:focus-visible)`).
+  - Tabbing into it opens it too (a focus that is `:focus-visible`), and focus
+    leaving it closes it.
 - **The lit mark.** It is the last section that starts above a line 48 px below the
   top of the conversation. Within 60 px of the end, it is the last section.
 - **Pressing a mark** scrolls to 12 px above the section's first message. From far
@@ -237,8 +248,8 @@ lib/documents.ts).
   - `sendMessage` and `retryLast` clear it, and so does opening another document
     (`setCurrent`).
   - Hiding or showing keeps the writer's topmost message in view where it was
-    (`toggleReplies` and a layout effect in ChatPanel). When a new message shows
-    the replies again, the conversation goes to its end.
+    (`holdPlace`, called from `toggleReplies`, and a layout effect in ChatPanel).
+    When a new message shows the replies again, the conversation goes to its end.
 
 ## References to the document
 

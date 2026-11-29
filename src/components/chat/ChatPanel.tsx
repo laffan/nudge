@@ -15,7 +15,7 @@ import { providerLabel, choiceFor, readyFor } from "../../lib/settings";
 import { useApp, usePrefs } from "../../lib/store";
 import type { NudgeDoc, Provider } from "../../lib/types";
 import { RetryIcon, SendIcon, StopIcon } from "../Icons";
-import { HistoryMarks, type Mark } from "./HistoryMarks";
+import { HistoryMarks, holdPlace, type Mark } from "./HistoryMarks";
 import { MessageBubble, StreamingBubble } from "./MessageBubble";
 import { ReviewBar } from "./ReviewBar";
 import { AttachMenu, DropZone, SourceChip } from "./Sources";
@@ -223,8 +223,8 @@ export function ChatPanel() {
   const setHidden = useApp((s) => s.setRepliesHidden);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  // The writer's message to keep in place when the replies are hidden or shown.
-  const pin = useRef<{ id: string; offset: number } | null>(null);
+  // Back to the writer's message that was in view, once the replies are hidden or shown.
+  const restorePlace = useRef<(() => void) | null>(null);
 
   // Follow the conversation as it grows, unless the writer has scrolled up.
   useEffect(() => {
@@ -241,32 +241,19 @@ export function ChatPanel() {
 
   const toggleReplies = () => {
     const el = scroller.current;
-    pin.current = null;
-    if (el && !stick.current) {
-      const top = el.getBoundingClientRect().top;
-      for (const m of el.querySelectorAll<HTMLElement>(".msg-user[data-msg]")) {
-        const r = m.getBoundingClientRect();
-        if (r.bottom > top) {
-          pin.current = { id: m.dataset.msg ?? "", offset: r.top - top };
-          break;
-        }
-      }
-    }
+    restorePlace.current = el ? holdPlace(el, ".msg-user[data-msg]") : null;
     setHidden(!hidden);
   };
 
-  // The topmost message of the writer's in view stays where it was. Shown
-  // again by a new message (or at the bottom before), the conversation goes
-  // to its end.
+  // The writer's message that was in view stays where it was. Shown again
+  // by a new message, the conversation goes to its end.
   useLayoutEffect(() => {
     const el = scroller.current;
-    const p = pin.current;
-    pin.current = null;
+    const restore = restorePlace.current;
+    restorePlace.current = null;
     if (!el) return;
-    const m = p && el.querySelector<HTMLElement>(`[data-msg="${CSS.escape(p.id)}"]`);
-    if (p && m) {
-      el.scrollTop += m.getBoundingClientRect().top - el.getBoundingClientRect().top - p.offset;
-    } else {
+    if (restore) restore();
+    else {
       el.scrollTop = el.scrollHeight;
       stick.current = true;
     }

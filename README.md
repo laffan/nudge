@@ -25,9 +25,9 @@ conversation, including page citations that open the PDF at the cited passage.
   - **History marks** run down the left edge of the conversation, a short rule for
     each section of it. The guide names each section in one to three words as it
     goes. Conversations from before this feature get names worked out from their
-    words. Hovering the strip (on iPad, tapping it) widens it into a list of those
-    names, with the rules as bullets. Pressing a name scrolls back to where that
-    section starts.
+    words. Hovering the strip (on iPad, tapping it) widens it and pushes the
+    conversation to the right, while those names fade in beside the rules. Pressing
+    a name scrolls back to where that section starts.
   - **Hide replies**, under that list, hides the guide's side of the conversation and
     leaves only your own messages. **Show replies** brings the guide's side back, and
     so does sending your next message.
