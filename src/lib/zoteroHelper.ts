@@ -9,8 +9,11 @@
 // isn't on the device, opens it at the page and marks the quoted passage,
 // searching outward from that page as the column does. `library` lets it
 // say so when it reads a different Zotero library; `from` names Nudge in
-// its log. The other end of this contract is Zotero Helper's
-// src/lib/linkTarget.ts.
+// its log; `back` (nudgewriter://return, the scheme in Info.plist and
+// Info.ios.plist) turns its back arrow into a way back to Nudge. If the
+// PDF is already open in one of its windows, that window takes the link;
+// if another PDF is open, it opens a new window. The other end of this
+// contract is Zotero Helper's src/lib/linkTarget.ts.
 //
 // A PDF attached from Files has no Zotero entry, so it always opens in the
 // column. With Zotero Helper chosen, a Zotero source whose PDF isn't stored
@@ -20,6 +23,8 @@ import { isTauri } from "./tauri";
 import type { Settings, Source } from "./types";
 
 const SCHEME = "zoterohelper";
+/** Nudge's own link, which brings it forward: Zotero Helper's way back. */
+const BACK = "nudgewriter://return";
 
 /** Does `source` open in Zotero Helper rather than the column? */
 export function opensInZoteroHelper(source: Source, settings: Settings | null = useApp.getState().settings): boolean {
@@ -44,6 +49,7 @@ export function zoteroHelperUrl(source: Source, settings: Settings | null, page?
     q.set("library", `${settings.zoteroLibraryType === "group" ? "groups" : "users"}/${settings.zoteroLibraryId}`);
   }
   q.set("from", "Nudge");
+  q.set("back", BACK);
   return `${SCHEME}://open?${q.toString().replace(/\+/g, "%20")}`;
 }
 

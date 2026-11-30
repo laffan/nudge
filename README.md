@@ -62,7 +62,9 @@ conversation, including page citations that open the PDF at the cited passage.
     then brings Zotero Helper forward on the same Mac or iPad, at the cited page
     with the quoted passage marked. Zotero Helper downloads the PDF if it doesn't
     have it yet; it has to be installed and set up with the same Zotero library.
-    PDFs attached from Files still open in the column.
+    A work already open in one of its windows is shown there. Its back arrow,
+    tinted, brings you back to Nudge. PDFs attached from Files still open in the
+    column.
 
 You can attach sources at any time from the paperclip in the composer: a **PDF from
 Files**, or works **from Zotero**. A work from Zotero brings its PDF (copied in, so it

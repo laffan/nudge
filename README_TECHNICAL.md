@@ -297,7 +297,7 @@ toggle only brings a source into the column if it opens there.
 With Zotero Helper chosen, a work from Zotero opens through the opener plugin as
 
 ```
-zoterohelper://open?item=ITEMKEY&att=ATTKEY&page=P&quote=…&library=users/ID&from=Nudge
+zoterohelper://open?item=ITEMKEY&att=ATTKEY&page=P&quote=…&library=users/ID&from=Nudge&back=nudgewriter://return
 ```
 
 - `page` and `quote` are the citation's. Zotero Helper starts the passage search
@@ -305,6 +305,15 @@ zoterohelper://open?item=ITEMKEY&att=ATTKEY&page=P&quote=…&library=users/ID&fr
   so the PDF opens where it was left.
 - `library` (`users/ID` or `groups/ID`) lets Zotero Helper say so when it reads
   another library. `from` names Nudge in its log.
+- `back` is Nudge's own link, `nudgewriter://return`. While the work is open,
+  Zotero Helper's back arrow goes back to Nudge by opening it (with an × that
+  makes it close the PDF again). The scheme is registered in
+  `src-tauri/Info.plist` (macOS; Tauri merges it into the bundle) and in
+  `Info.ios.plist`. Nothing in Nudge handles the link: opening it brings the app
+  forward, which is all it is for. A scheme is only registered by an installed
+  build, not under `npm run tauri dev`.
+- Zotero Helper shows the work in the window that already has it open. If the
+  window that takes the link shows another PDF, it opens a new window.
 - Zotero Helper finds the entry in its own copy of the library, syncing first if
   the entry is new to it. It downloads the PDF if it isn't on the device.
 - A work whose PDF isn't stored in Nudge can still be opened this way, so chips and

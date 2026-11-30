@@ -47,5 +47,20 @@
   <false/>
   <key>LSSupportsOpeningDocumentsInPlace</key>
   <false/>
+  <!-- Nudge's own link, nudgewriter://return: Zotero Helper's back arrow
+       opens it to bring Nudge forward again after a work from Zotero was
+       opened there (src/lib/zoteroHelper.ts). Nothing in the app handles
+       it; opening it is the point. Info.plist has the same for macOS. -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.laffan.nudge</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>nudgewriter</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>
