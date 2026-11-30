@@ -28,6 +28,7 @@ const DEFAULT_SETTINGS: Settings = {
   zoteroApiKey: "",
   zoteroLibraryId: "",
   zoteroLibraryType: "user",
+  zoteroOpenIn: "column",
   uses: {},
   provider: "local",
   anthropicApiKey: "",

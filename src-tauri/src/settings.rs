@@ -15,6 +15,11 @@ pub struct Settings {
     pub zotero_library_id: String,
     /// "user" or "group".
     pub zotero_library_type: String,
+    /// Where a source from Zotero opens when its chip or a citation of it
+    /// is pressed: "column", the source viewer beside the conversation, or
+    /// "zoteroHelper", the Zotero Helper app, through a zoterohelper://
+    /// link (src/lib/zoteroHelper.ts).
+    pub zotero_open_in: String,
 
     // AI
     /// Which service and model each use of AI takes ("chat", "review"):
@@ -47,6 +52,7 @@ impl Default for Settings {
             zotero_api_key: String::new(),
             zotero_library_id: String::new(),
             zotero_library_type: "user".into(),
+            zotero_open_in: "column".into(),
             uses: serde_json::Value::Object(Default::default()),
             provider: "local".into(),
             anthropic_api_key: String::new(),

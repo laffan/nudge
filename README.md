@@ -57,6 +57,12 @@ conversation, including page citations that open the PDF at the cited passage.
 - **Source viewer** (optional, left of the conversation). Opens when you press a
   source chip or a citation such as **p. 4**. It goes to the cited page and marks the
   quoted passage. Your Zotero highlights are drawn on the pages.
+  - Works from Zotero can open in [Zotero Helper](https://github.com/laffan/zotero-helper)
+    instead (Settings → Zotero → **Open works from Zotero**). A chip or a citation
+    then brings Zotero Helper forward on the same Mac or iPad, at the cited page
+    with the quoted passage marked. Zotero Helper downloads the PDF if it doesn't
+    have it yet; it has to be installed and set up with the same Zotero library.
+    PDFs attached from Files still open in the column.
 
 You can attach sources at any time from the paperclip in the composer: a **PDF from
 Files**, or works **from Zotero**. A work from Zotero brings its PDF (copied in, so it
@@ -105,6 +111,8 @@ installed.
 
 The rest of Settings:
 
+- **Zotero:** the API key and library, and where works from Zotero open (a column
+  beside the conversation, or Zotero Helper).
 - **Appearance:** theme and the document's look.
 - **Editor:** writing modes, word count, spelling.
 - **Chat:** the conversation's text size, and whether the guide's questions are

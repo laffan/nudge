@@ -1,10 +1,13 @@
 // Settings → Zotero: the API key, checked with Verify (which fills in the
 // user's library ID), or a group library's ID. Read access is all Nudge
 // needs: it fetches works, their PDFs, annotations and notes, and writes
-// nothing back.
+// nothing back. Then where a work from Zotero opens when its chip or a
+// citation is pressed: the source viewer column, or Zotero Helper
+// (lib/zoteroHelper.ts).
 import { useState } from "react";
 import { invoke } from "../../lib/tauri";
 import { Spinner } from "../Icons";
+import type { ZoteroOpenIn } from "../../lib/types";
 import type { DraftProps } from "./SettingsDialog";
 
 export function ZoteroSettings({ draft, set }: DraftProps) {
@@ -55,6 +58,19 @@ export function ZoteroSettings({ draft, set }: DraftProps) {
       <p className="hint">
         Attached works bring their PDF (kept on this device, so they read offline), your highlights and comments on it,
         and your notes. The guide reads your annotations first: they are what you already found important.
+      </p>
+      <h3>Opening sources</h3>
+      <label className="field">
+        <span>Open works from Zotero</span>
+        <select value={draft.zoteroOpenIn} onChange={(e) => set("zoteroOpenIn", e.target.value as ZoteroOpenIn)}>
+          <option value="column">In a column beside the conversation</option>
+          <option value="zoteroHelper">In Zotero Helper</option>
+        </select>
+      </label>
+      <p className="hint">
+        {draft.zoteroOpenIn === "zoteroHelper"
+          ? "A source chip or a citation such as p. 4 opens the work in Zotero Helper, on this device, at the cited page with the quoted passage marked. Zotero Helper downloads the PDF if it doesn't have it yet; it needs to be installed here and set up with the same Zotero library. PDFs attached from Files still open in the column."
+          : "A source chip or a citation such as p. 4 opens the PDF in a column beside the conversation, at the cited page with the quoted passage marked."}
       </p>
     </>
   );
