@@ -25,6 +25,15 @@ conversation, including page citations that open the PDF at the cited passage.
   the on-device model, with its attached sources; the costs then give way to
   the on-device model's name and **Use APIs**, which moves it back. The choice is kept with the document, and
   Review keeps its own service.
+  - **History marks** run down the left edge of the conversation, a short rule for
+    each section of it. The guide names each section in one to three words as it
+    goes. Conversations from before this feature get names worked out from their
+    words. Hovering the strip (on iPad, tapping it) widens it and pushes the
+    conversation to the right, while those names fade in beside the rules. Pressing
+    a name scrolls back to where that section starts.
+  - **Hide replies**, under that list, hides the guide's side of the conversation and
+    leaves only your own messages. **Show replies** brings the guide's side back, and
+    so does sending your next message.
 - **Document** (right). Hush's editor, with Hush's quick find: **⌘F** opens a small
   bar at the top of the document that marks the matches as you type (ignoring case)
   and selects the first after the caret. ⌘G and ⌘⇧G step through them. **→** at the

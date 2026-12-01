@@ -52,6 +52,10 @@ interface AppState {
   /** Words of the document to scroll to and light up (a [[doc:…]]
    *  reference in a reply or review). */
   docFocusRequest: { text: string; nonce: number } | null;
+  /** The guide's replies hidden, leaving the writer's own messages (the
+   *  history marks' toggle). The toggle, the writer's next message, or
+   *  opening another document shows them again. */
+  repliesHidden: boolean;
 
   setSettings: (s: Settings) => void;
   setKeys: (k: KeyStatus) => void;
@@ -70,6 +74,7 @@ interface AppState {
   insertIntoDocument: (text: string) => void;
   suggestPlacement: (text: string, mode: PlacementRequest["mode"]) => void;
   showInDocument: (text: string) => void;
+  setRepliesHidden: (b: boolean) => void;
 }
 
 let toastId = 0;
@@ -88,11 +93,12 @@ export const useApp = create<AppState>((set, get) => ({
   insertRequest: null,
   placementRequest: null,
   docFocusRequest: null,
+  repliesHidden: false,
 
   setSettings: (settings) => set({ settings }),
   setKeys: (keys) => set({ keys }),
   setDocs: (docs) => set({ docs }),
-  setCurrent: (current) => set({ current }),
+  setCurrent: (current) => set((s) => ({ current, repliesHidden: current && current.id === s.current?.id ? s.repliesHidden : false })),
   patchCurrent: (fn) => {
     const cur = get().current;
     if (cur) set({ current: fn(cur) });
@@ -114,6 +120,7 @@ export const useApp = create<AppState>((set, get) => ({
   insertIntoDocument: (text) => set({ insertRequest: { text, nonce: Date.now() + Math.random() } }),
   suggestPlacement: (text, mode) => set({ placementRequest: { text, mode, nonce: Date.now() + Math.random() } }),
   showInDocument: (text) => set({ docFocusRequest: { text, nonce: Date.now() + Math.random() } }),
+  setRepliesHidden: (repliesHidden) => set({ repliesHidden }),
 }));
 
 export type Theme = "system" | "light" | "dark";

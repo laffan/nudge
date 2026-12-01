@@ -39,10 +39,15 @@ src/
                      list closed, App.tsx shows a narrow rail (toggle, New,
                      Settings) in its place
     chat/ChatPanel   goal screen (name, goal, sources), goal card, review bar,
-                     conversation, composer, and under it what the document has
+                     conversation (the guide's replies hidden or not), composer,
+                     and under it what the document has
                      cost by service, with Use Local / Use APIs. The name and the goal are separate;
                      documents that earlier versions named after their goal show
                      as Untitled (`shownTitle` in lib/documents.ts)
+    chat/HistoryMarks
+                     the column down the conversation's left: a rule per
+                     section, widening (and pushing the conversation over)
+                     into a list of their names; Hide replies
     chat/ReviewBar   the review bar under the goal: the latest review, its
                      points (Work on this, Ignore / Revisit, Item complete,
                      Stop working), the earlier reviews with their times
@@ -100,7 +105,8 @@ src/
   lib/
     types.ts         shared shapes: a document is goal + messages + reviews +
                      content + sources, and the review point being worked on
-    store.ts         useApp (what's open and happening), usePrefs (this device, persisted)
+    store.ts         useApp (what's open and happening, down to whether the
+                     guide's replies are hidden), usePrefs (this device, persisted)
     googleDoc.ts     Copy as Google Doc (Hush's): Markdown → the HTML Google Docs
                      reads, put on the clipboard as text/html beside the Markdown
     tauri.ts         invoke / invokeStreaming: Tauri inside the app,
@@ -125,7 +131,9 @@ src/
                      and references to the document), models.ts (online
                      catalog and prices),
                      localModels.ts (the offline catalog and why), questions.ts
-                     (the sentences of a reply that ask something, underlined)
+                     (the sentences of a reply that ask something, underlined),
+                     topics.ts (each reply's topic tag; the conversation's
+                     sections, for the history marks)
 src-tauri/src/
   lib.rs             every command; the opt-in smoke test of the on-device path
   ios.rs             iPad only: the status bar hidden (tao's view controller); the
@@ -229,6 +237,56 @@ lib/documents.ts).
 - **Earlier reviews.** Only the latest is worked from. A new review clears `working`.
   The earlier ones are listed with their times (`reviewWhen`: "Today, 2:14 pm") and
   open to be read, with their completed points marked.
+
+## The history marks
+
+`components/chat/HistoryMarks.tsx`, down the left of the conversation.
+
+- **Sections and their names.** The guide opens each reply with a topic tag,
+  `[[topic:Audience]]`, of one to three words (GUIDE in prompts.ts). It costs a few
+  tokens of the reply and no request of its own, and it works the same on the
+  device. The name comes from the model that asked the question. The tag stays in
+  the stored reply, so the guide sees its own earlier tags and keeps to the form.
+  `stripTopic` (lib/ai/topics.ts) takes the tag out wherever a reply is shown or
+  copied, including while a reply streams in. `sectionsOf` starts a section at each
+  reply and puts the writer's answers in it. Neighbouring sections with the same
+  name are merged into one.
+- **Without a tag.** Some replies have none: those from before tags, or from a
+  model that left the tag off. Their sections are named without a model. The name
+  is the word, or the pair of neighbouring words, that scores highest across three
+  parts: the reply's questions (weighted most), the rest of the reply, and the
+  writer's answers. Each word counts once per part and is weighted by how rare it is
+  in the conversation (TF-IDF over the sections). A pair that recurs scores more.
+- **The strip.** It is a column of its own in `.chat-body`, 22 px wide (26 px on
+  touch screens), beside `.chat-scroll`. Opened, it widens to 200 px (at most 45%
+  of the conversation's width) over 0.22 s, pushing the conversation to the right.
+  The labels and the toggle fade in a beat after it starts, and fade out at once on
+  closing.
+  - **Holding the place.** The conversation rewraps as it narrows or widens. So
+    that the reader doesn't lose their place, `holdPlace` notes the first message
+    that starts in view (or, failing that, the one across the top) and its
+    distance from the top, or that the reader was at the end. For 300 ms after
+    each change, every frame scrolls back there. Hide replies uses the same
+    function.
+  - A mouse opens it after resting on it for 150 ms, so a pointer passing through
+    doesn't, and closes it 120 ms after leaving.
+  - A finger opens it with a tap, and that tap does nothing else. A tap outside
+    closes it.
+  - Tabbing into it opens it too (a focus that is `:focus-visible`), and focus
+    leaving it closes it.
+- **The lit mark.** It is the last section that starts above a line 48 px below the
+  top of the conversation. Within 60 px of the end, it is the last section.
+- **Pressing a mark** scrolls to 12 px above the section's first message. From far
+  off, most of the way is skipped and only the last 60% of a screen is scrolled
+  smoothly. The pressed mark stays lit until the scroll arrives.
+- **Hide replies** sets `useApp.repliesHidden`. The guide's replies, and any reply
+  streaming in, are left out of the conversation. The marks then go to each
+  section's first message from the writer, and a section with none gets no mark.
+  - `sendMessage` and `retryLast` clear it, and so does opening another document
+    (`setCurrent`).
+  - Hiding or showing keeps the writer's topmost message in view where it was
+    (`holdPlace`, called from `toggleReplies`, and a layout effect in ChatPanel).
+    When a new message shows the replies again, the conversation goes to its end.
 
 ## References to the document
 
@@ -436,7 +494,8 @@ every sentence of it is, so a message split up or moved apart since still counts
 - never draft or rewrite the document's prose;
 - say when an answer is ready to go into the draft;
 - bring the sources in, the writer's own annotations first;
-- keep its turns short.
+- keep its turns short;
+- open each reply with a topic tag, for the history marks.
 
 The first message of a conversation (`kickoffMessage`) states the goal on the
 writer's behalf. It is shown as the goal card, not as a message of theirs.
@@ -514,7 +573,8 @@ chat's text size, rebound shortcuts, custom model URLs, Test's model lists) live
 keeps documents and settings in localStorage and PDFs in memory, and its guide is
 scripted. With a source attached, the scripted guide cites a real sentence of it, so
 citations and the viewer can be exercised. The scripted review quotes the draft's
-own words as document references. Replies report the model asked for, so the cost
+own words as document references. The scripted replies carry topic tags, so the
+history marks show. Replies report the model asked for, so the cost
 estimates show. Zotero, model lists and downloads say they need the app.
 
 ## iOS linking
