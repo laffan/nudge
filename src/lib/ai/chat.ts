@@ -41,6 +41,8 @@ export async function sendMessage(text: string): Promise<void> {
   const t = text.trim();
   if (!t || useApp.getState().streaming) return;
   const msg: ChatMessage = { id: newId("msg"), role: "user", content: t, ts: Date.now() };
+  // Answering brings back the guide's replies, if the writer had hidden them.
+  useApp.getState().setRepliesHidden(false);
   updateCurrent((d) => ({ ...d, messages: [...d.messages, msg] }));
   await run("chat");
 }
@@ -50,6 +52,7 @@ export async function retryLast(): Promise<void> {
   const doc = useApp.getState().current;
   if (!doc || useApp.getState().streaming) return;
   const last = doc.messages[doc.messages.length - 1];
+  useApp.getState().setRepliesHidden(false);
   if (last?.role === "assistant") updateCurrent((d) => ({ ...d, messages: d.messages.slice(0, -1) }));
   await run("chat");
 }

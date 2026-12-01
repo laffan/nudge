@@ -2,17 +2,20 @@
 // the document is for, and the PDFs that bear on it. Once begun, the goal
 // stays at the head (it can be edited), with the review bar attached under
 // it once the document has been reviewed (ReviewBar.tsx) and the sources
-// under that; the conversation runs below, and the composer is at the
-// foot, over what the document has cost with each service.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// under that; the conversation runs below, with its history marks down the
+// left (HistoryMarks.tsx), and the composer is at the foot, over what the
+// document has cost with each service.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { beginConversation, retryLast, sendMessage, stopReply } from "../../lib/ai/chat";
 import { formatUsd, modelLabel } from "../../lib/ai/models";
+import { sectionsOf } from "../../lib/ai/topics";
 import { documentCosts } from "../../lib/ai/usage";
 import { updateCurrent } from "../../lib/documents";
 import { providerLabel, choiceFor, readyFor } from "../../lib/settings";
 import { useApp, usePrefs } from "../../lib/store";
 import type { NudgeDoc, Provider } from "../../lib/types";
 import { RetryIcon, SendIcon, StopIcon } from "../Icons";
+import { HistoryMarks, holdPlace, type Mark } from "./HistoryMarks";
 import { MessageBubble, StreamingBubble } from "./MessageBubble";
 import { ReviewBar } from "./ReviewBar";
 import { AttachMenu, DropZone, SourceChip } from "./Sources";
@@ -216,14 +219,45 @@ export function ChatPanel() {
   const chatUse = useApp((s) => (s.settings ? choiceFor(s.settings, "chat").provider : null));
   const fontSize = usePrefs((s) => s.chatFontSize);
   const selected = useMessageSelection();
+  const hidden = useApp((s) => s.repliesHidden);
+  const setHidden = useApp((s) => s.setRepliesHidden);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  // Back to the writer's message that was in view, once the replies are hidden or shown.
+  const restorePlace = useRef<(() => void) | null>(null);
 
   // Follow the conversation as it grows, unless the writer has scrolled up.
   useEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [messages?.length, streaming?.text, streaming?.status]);
+
+  const sections = useMemo(() => (messages ? sectionsOf(messages) : []), [messages]);
+  // With the replies hidden, a mark goes to the section's first message of the writer's.
+  const marks = useMemo<Mark[]>(
+    () => sections.flatMap((s) => (hidden ? (s.firstUser ? [{ key: s.first, label: s.label, anchor: s.firstUser }] : []) : [{ key: s.first, label: s.label, anchor: s.first }])),
+    [sections, hidden],
+  );
+
+  const toggleReplies = () => {
+    const el = scroller.current;
+    restorePlace.current = el ? holdPlace(el, ".msg-user[data-msg]") : null;
+    setHidden(!hidden);
+  };
+
+  // The writer's message that was in view stays where it was. Shown again
+  // by a new message, the conversation goes to its end.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const restore = restorePlace.current;
+    restorePlace.current = null;
+    if (!el) return;
+    if (restore) restore();
+    else {
+      el.scrollTop = el.scrollHeight;
+      stick.current = true;
+    }
+  }, [hidden]);
 
   const style = { "--chat-font-size": `${fontSize}px` } as React.CSSProperties;
   if (!doc || !messages || !sources) return <section className="chat" style={style} />;
@@ -248,28 +282,31 @@ export function ChatPanel() {
           ))}
         </div>
       </header>
-      <div
-        className="chat-scroll"
-        ref={scroller}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-        }}
-      >
-        {messages.map((m) =>
-          m.kind === "kickoff" ? null : (
-            <MessageBubble key={m.id} message={m} sources={sources} onInsert={insert} selection={selected?.id === m.id ? selected.text : undefined} />
-          ),
-        )}
-        {streaming?.kind === "reply" && <StreamingBubble text={streaming.text} status={streaming.status} sources={sources} />}
-        {awaiting && (
-          <div className="msg-retry">
-            No reply yet.{" "}
-            <button className="link" disabled={anyStreaming} onClick={() => void retryLast()}>
-              <RetryIcon size={12} /> Ask again
-            </button>
-          </div>
-        )}
+      <div className="chat-body">
+        <HistoryMarks marks={marks} scroller={scroller} hidden={hidden} onToggle={toggleReplies} />
+        <div
+          className="chat-scroll"
+          ref={scroller}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          }}
+        >
+          {messages.map((m) =>
+            m.kind === "kickoff" || (hidden && m.role === "assistant") ? null : (
+              <MessageBubble key={m.id} message={m} sources={sources} onInsert={insert} selection={selected?.id === m.id ? selected.text : undefined} />
+            ),
+          )}
+          {streaming?.kind === "reply" && !hidden && <StreamingBubble text={streaming.text} status={streaming.status} sources={sources} />}
+          {awaiting && (
+            <div className="msg-retry">
+              No reply yet.{" "}
+              <button className="link" disabled={anyStreaming} onClick={() => void retryLast()}>
+                <RetryIcon size={12} /> Ask again
+              </button>
+            </div>
+          )}
+        </div>
       </div>
       <Composer busy={Boolean(streaming)} />
       <CostFoot doc={doc} chat={chatUse} />

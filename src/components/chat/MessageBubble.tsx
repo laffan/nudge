@@ -10,7 +10,8 @@
 // the source at the page and mark the passage (in the source viewer, or in
 // Zotero Helper for a work from Zotero when Settings → Zotero says so), their
 // [[doc:words]] references as quotations that scroll the document to those
-// words and light them, and their questions underlined. Its words can be
+// words and light them, and their questions underlined; the topic tag each
+// opens with (lib/ai/topics.ts) is left out. Its words can be
 // copied, but carry no drag affordance: the document is the writer's.
 // (Reviews are shown in the review bar, ReviewBar.tsx, with the same
 // Markdown.)
@@ -20,6 +21,7 @@ import remarkGfm from "remark-gfm";
 import { CITE_SCHEME, DOC_SCHEME, citationLabel, linkifyCitations, parseCiteHref, parseDocHref, plainDocRefs } from "../../lib/ai/citations";
 import { localLabel } from "../../lib/ai/localModels";
 import { rehypeQuestions } from "../../lib/ai/questions";
+import { stripTopic } from "../../lib/ai/topics";
 import { modelLabel } from "../../lib/ai/models";
 import { useApp, usePrefs } from "../../lib/store";
 import type { ChatMessage, Source } from "../../lib/types";
@@ -77,7 +79,7 @@ function shortName(s: Source): string {
 
 /** Plain text of a reply, citations written out, for copying. */
 export function plain(content: string): string {
-  return plainDocRefs(content).replace(/\[\[\s*(?:cite|p)\s*:\s*\d+\s*:\s*(\d+)(?:-\d+)?(?:\s*:[^\]]*)?\]\]/gi, "(p. $1)");
+  return plainDocRefs(stripTopic(content)).replace(/\[\[\s*(?:cite|p)\s*:\s*\d+\s*:\s*(\d+)(?:-\d+)?(?:\s*:[^\]]*)?\]\]/gi, "(p. $1)");
 }
 
 /** Words of the writer's document, quoted: pressing it scrolls the
@@ -107,7 +109,7 @@ const keepScheme = (url: string) => (url.startsWith(CITE_SCHEME) || url.startsWi
  *  pills, references to the document as links into it, questions
  *  underlined (unless turned off in Settings → Chat). */
 export function ReplyMarkdown({ content, sources }: { content: string; sources: Source[] }) {
-  const md = useMemo(() => linkifyCitations(content), [content]);
+  const md = useMemo(() => linkifyCitations(stripTopic(content)), [content]);
   const underline = usePrefs((s) => s.underlineQuestions);
   return (
     <div className="msg-md">
@@ -250,7 +252,7 @@ export const MessageBubble = memo(function MessageBubble({
 
   const who = message.provider === "local" ? localLabel(message.model ?? "") : message.model ? modelLabel(message.model) : "";
   return (
-    <div className="msg msg-guide">
+    <div className="msg msg-guide" data-msg={message.id}>
       <ReplyMarkdown content={message.content} sources={sources} />
       <div className="msg-tools">
         <span className="msg-model">{who}</span>
@@ -275,11 +277,12 @@ export function Thinking({ status }: { status: string }) {
   );
 }
 
-/** The reply as it streams in. */
+/** The reply as it streams in (its topic tag, as it arrives, not shown). */
 export function StreamingBubble({ text, status, sources }: { text: string; status: string; sources: Source[] }) {
+  const shown = stripTopic(text);
   return (
     <div className="msg msg-guide streaming">
-      {text ? <ReplyMarkdown content={text} sources={sources} /> : <Thinking status={status} />}
+      {shown ? <ReplyMarkdown content={shown} sources={sources} /> : <Thinking status={status} />}
     </div>
   );
 }
