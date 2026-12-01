@@ -2,8 +2,10 @@
 
 A writing app for macOS and iPad in which an AI guides a conversation and you
 write the document. Every sentence in the finished document is yours: the AI asks
-the questions, points you to your sources, and tells you when one of your answers
-is ready to go into the draft. You drag that answer across, or copy and paste it.
+the questions and points you to your sources, and never tells you what to do. The
+one thing it says outright is a correction, when you've got a fact wrong, pointing to
+where in your text it is. When one of your answers looks ready, it asks whether it
+belongs in the draft. You drag that answer across, or copy and paste it.
 
 Nudge combines two earlier apps. From [Hush](https://github.com/laffan/hush) it takes
 the document list and the editor, including Hush's Markdown flavour and keyboard
@@ -87,6 +89,14 @@ conversation, including page citations that open the PDF at the cited passage.
 - **Source viewer** (optional, left of the conversation). Opens when you press a
   source chip or a citation such as **p. 4**. It goes to the cited page and marks the
   quoted passage. Your Zotero highlights are drawn on the pages.
+  - Works from Zotero can open in [Zotero Helper](https://github.com/laffan/zotero-helper)
+    instead (Settings → Zotero → **Open works from Zotero**). A chip or a citation
+    then brings Zotero Helper forward on the same Mac or iPad, at the cited page
+    with the quoted passage marked. Zotero Helper downloads the PDF if it doesn't
+    have it yet; it has to be installed and set up with the same Zotero library.
+    A work already open in one of its windows is shown there. Its back arrow,
+    tinted, brings you back to Nudge. PDFs attached from Files still open in the
+    column.
 
 You can attach sources at any time from the paperclip in the composer: a **PDF from
 Files**, or works **from Zotero**. A work from Zotero brings its PDF (copied in, so it
@@ -135,6 +145,8 @@ installed.
 
 The rest of Settings:
 
+- **Zotero:** the API key and library, and where works from Zotero open (a column
+  beside the conversation, or Zotero Helper).
 - **Appearance:** theme, the document's look, and its caret, after Hush's: a line,
   a thick line, a block or an underline; a colour (six that suit both appearances,
   or your own); and whether it blinks, pulses or holds still while you pause. While

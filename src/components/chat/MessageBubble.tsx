@@ -7,7 +7,8 @@
 // the document there and flashes the sentence it would follow; pressing
 // also puts the caret after it, for Add to document. The guide's replies
 // render as Markdown, their [[cite:S:P:quote]] citations as pills that open
-// the source viewer at the page and mark the passage, their
+// the source at the page and mark the passage (in the source viewer, or in
+// Zotero Helper for a work from Zotero when Settings → Zotero says so), their
 // [[doc:words]] references as quotations that scroll the document to those
 // words and light them, and their questions underlined; the topic tag each
 // opens with (lib/ai/topics.ts) is left out. Its words can be
@@ -24,6 +25,7 @@ import { stripTopic } from "../../lib/ai/topics";
 import { modelLabel } from "../../lib/ai/models";
 import { useApp, usePrefs } from "../../lib/store";
 import type { ChatMessage, Source } from "../../lib/types";
+import { canOpenSource, openSource, opensInZoteroHelper } from "../../lib/zoteroHelper";
 import { SNIPPET_TYPE } from "../../editor/editor";
 import { isInDocument } from "../../editor/placement";
 import { ArrowIntoIcon, CopyIcon, DocLinkIcon, EyeIcon, GripIcon, TargetIcon } from "../Icons";
@@ -40,13 +42,13 @@ export function copyText(text: string): void {
 }
 
 function CitePill({ href, sources }: { href: string; sources: Source[] }) {
-  const openViewer = useApp((s) => s.openViewer);
+  const settings = useApp((s) => s.settings);
   const cite = parseCiteHref(href);
   if (!cite) return null;
   const index = cite.work ?? (sources.length === 1 ? 1 : 0);
   const source = sources[index - 1];
   const label = citationLabel(cite);
-  if (!source || !source.hasFile) {
+  if (!source || !canOpenSource(source, settings)) {
     return (
       <span className="cite-pill dead" title={source?.title}>
         {sources.length > 1 && source ? `${shortName(source)} ` : ""}
@@ -57,8 +59,11 @@ function CitePill({ href, sources }: { href: string; sources: Source[] }) {
   return (
     <button
       className="cite-pill"
-      onClick={() => openViewer(source.id, cite.page, cite.quote || undefined)}
-      title={cite.quote ? `${source.title}, p. ${cite.page}:\n“${cite.quote}”` : `${source.title}, p. ${cite.page}`}
+      onClick={() => openSource(source, cite.page, cite.quote || undefined)}
+      title={
+        (cite.quote ? `${source.title}, p. ${cite.page}:\n“${cite.quote}”` : `${source.title}, p. ${cite.page}`) +
+        (opensInZoteroHelper(source, settings) ? "\n(opens in Zotero Helper)" : "")
+      }
     >
       <EyeIcon size={11} />
       {sources.length > 1 && <span className="cite-who">{shortName(source)}</span>}

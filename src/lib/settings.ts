@@ -14,7 +14,7 @@ export const DEFAULT_MODEL: Record<Exclude<Provider, "local">, string> = {
 export async function loadSettings(): Promise<void> {
   try {
     const [settings, keys] = await Promise.all([invoke<Settings>("load_settings"), invoke<KeyStatus>("ai_status")]);
-    useApp.getState().setSettings({ ...settings, uses: settings.uses ?? {} });
+    useApp.getState().setSettings({ ...settings, uses: settings.uses ?? {}, zoteroOpenIn: settings.zoteroOpenIn || "column" });
     useApp.getState().setKeys(keys);
   } catch (e) {
     toast(`Could not load settings: ${e}`, "error");

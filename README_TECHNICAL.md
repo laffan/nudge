@@ -117,6 +117,8 @@ src/
                      `chatChoice`, with the document's Use Local / Use APIs);
                      is a use ready (`readyFor`)?
     sources.ts       attach PDFs and Zotero works; their text, page by page
+    zoteroHelper.ts  opening a source: in the viewer column, or a work from
+                     Zotero in Zotero Helper (a zoterohelper:// link)
     zotero.ts        Zotero items → titles, creators, annotations, notes
     pdf/             pdfjs.ts (loader, assets), text.ts (extraction with page markers),
                      pdfQuote.ts + pdfHighlight.ts (Zotero Helper's quote finder,
@@ -518,6 +520,48 @@ words, matching words rather than characters, and the viewer marks what it finds
 The page number is only where the search starts, because it is the part of a
 citation a model most often gets wrong.
 
+## Opening sources in Zotero Helper
+
+Settings → Zotero → **Open works from Zotero** (`Settings.zoteroOpenIn`:
+`"column"` or `"zoteroHelper"`, kept in `settings.json` and saved with the tab's
+Save) decides where a source chip or a citation pill opens a source from Zotero.
+Every press goes through `openSource` in `lib/zoteroHelper.ts`; the ⌘⇧\ viewer
+toggle only brings a source into the column if it opens there.
+
+With Zotero Helper chosen, a work from Zotero opens through the opener plugin as
+
+```
+zoterohelper://open?item=ITEMKEY&att=ATTKEY&page=P&quote=…&library=users/ID&from=Nudge&back=nudgewriter://return
+```
+
+- `page` and `quote` are the citation's. Zotero Helper starts the passage search
+  at the page, as the column does, and marks what it finds. A chip sends no page,
+  so the PDF opens where it was left.
+- `library` (`users/ID` or `groups/ID`) lets Zotero Helper say so when it reads
+  another library. `from` names Nudge in its log.
+- `back` is Nudge's own link, `nudgewriter://return`. While the work is open,
+  Zotero Helper's back arrow goes back to Nudge by opening it (with an × that
+  makes it close the PDF again). The scheme is registered in
+  `src-tauri/Info.plist` (macOS; Tauri merges it into the bundle) and in
+  `Info.ios.plist`. Nothing in Nudge handles the link: opening it brings the app
+  forward, which is all it is for. A scheme is only registered by an installed
+  build, not under `npm run tauri dev`.
+- Zotero Helper shows the work in the window that already has it open. If the
+  window that takes the link shows another PDF, it opens a new window.
+- Zotero Helper finds the entry in its own copy of the library, syncing first if
+  the entry is new to it. It downloads the PDF if it isn't on the device.
+- A work whose PDF isn't stored in Nudge can still be opened this way, so chips and
+  pills for such works are live. PDFs attached from Files have no Zotero entry and
+  always open in the column.
+- The capability allows `opener:allow-open-url` for `zoterohelper://*`. The
+  opener plugin calls `UIApplication.open` on iOS without `canOpenURL`, so no
+  `LSApplicationQueriesSchemes` entry is needed. When nothing handles the scheme on
+  the Mac, a toast says so; iOS gives no such answer.
+
+The other end of the contract is Zotero Helper's `src/lib/linkTarget.ts`, which
+also accepts Zotero's own `open-pdf` and `select` links under its scheme (what Hush
+sends). Keep the two in step.
+
 ## The on-device engine
 
 `src-tauri/src/ai/local.rs`.
@@ -654,3 +698,5 @@ builds.
 - Downloaded models live in the app's data folder, which iOS includes in device
   backups. Excluding them (`NSURLIsExcludedFromBackupKey`) needs a small native call.
 - Zotero is read-only here: nothing is written back.
+- Opening works in Zotero Helper has been checked in a browser (the link each chip
+  and citation makes) but not yet between the two apps on a Mac or an iPad.

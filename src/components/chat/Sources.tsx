@@ -1,15 +1,20 @@
 // The sources attached to a document: chips under the conversation's head
-// (a press opens the viewer; × detaches), the attach menu (a PDF from
-// Files, or works from Zotero), and the drop zone the goal screen uses.
+// (a press opens the source — in the viewer, or in Zotero Helper when
+// Settings → Zotero says so for works from Zotero; × detaches), the attach
+// menu (a PDF from Files, or works from Zotero), and the drop zone the goal
+// screen uses.
 import { useRef, useState } from "react";
 import { addPdfFiles, removeSource } from "../../lib/sources";
 import { useApp } from "../../lib/store";
 import type { Source } from "../../lib/types";
+import { canOpenSource, openSource, opensInZoteroHelper } from "../../lib/zoteroHelper";
 import { BookIcon, CloseIcon, PaperclipIcon, PdfIcon, Spinner } from "../Icons";
 
 export function SourceChip({ source, n }: { source: Source; n: number }) {
-  const openViewer = useApp((s) => s.openViewer);
+  const settings = useApp((s) => s.settings);
   const viewing = useApp((s) => s.viewer?.sourceId === source.id);
+  const inHelper = opensInZoteroHelper(source, settings);
+  const canOpen = canOpenSource(source, settings);
   const notes = source.annotations?.length ?? 0;
   const detail = [
     source.authors,
@@ -24,9 +29,9 @@ export function SourceChip({ source, n }: { source: Source; n: number }) {
     <span className={`source-chip ${source.status}${viewing ? " viewing" : ""}`} title={`${source.title}\n${detail}`}>
       <button
         className="source-open"
-        disabled={!source.hasFile}
-        onClick={() => openViewer(source.id, 1)}
-        title={source.hasFile ? "Open beside the conversation" : "No PDF to show"}
+        disabled={!canOpen}
+        onClick={() => openSource(source, inHelper ? undefined : 1)}
+        title={inHelper ? "Open in Zotero Helper" : source.hasFile ? "Open beside the conversation" : "No PDF to show"}
       >
         <span className="source-n">{n}</span>
         {source.status === "reading" ? <Spinner size={11} /> : source.kind === "zotero" ? <BookIcon size={13} /> : <PdfIcon size={13} />}

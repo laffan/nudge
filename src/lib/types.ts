@@ -16,10 +16,15 @@ export interface UseChoice {
   model: string;
 }
 
+export type ZoteroOpenIn = "column" | "zoteroHelper";
+
 export interface Settings {
   zoteroApiKey: string;
   zoteroLibraryId: string;
   zoteroLibraryType: "user" | "group";
+  /** Where a source from Zotero opens (its chip, a citation of it): the
+   *  source viewer column, or the Zotero Helper app (lib/zoteroHelper.ts). */
+  zoteroOpenIn: ZoteroOpenIn;
   uses: Partial<Record<UseId, UseChoice>>;
   /** Before uses: the one provider and its models. Read to fill `uses` in
    *  for settings saved then (lib/settings.ts `choiceFor`). */
