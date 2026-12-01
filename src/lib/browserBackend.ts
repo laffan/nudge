@@ -141,7 +141,7 @@ let stopped = false;
 const SCRIPT = [
   "[[topic:Audience]] Thanks — that gives me a clear starting point. Before anything else: **who is this for**, and what do you want them to think or do once they've read it?",
   "[[topic:A concrete example]] That's a useful distinction. Can you give me one concrete example from your own experience that shows it? A specific moment works better than a summary.",
-  "[[topic:The central claim]] Good — that example could open the piece. Try dragging your last answer into the document and we'll build from it. What's the claim you want that example to support?",
+  "[[topic:The central claim]] Good — that example is specific. Does it belong in your draft as you wrote it? And what is the claim you want that example to support?",
 ];
 
 /** The scripted review, quoting the draft's own opening and closing words

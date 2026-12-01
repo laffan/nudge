@@ -2,8 +2,10 @@
 
 A writing app for macOS and iPad in which an AI guides a conversation and you
 write the document. Every sentence in the finished document is yours: the AI asks
-the questions, points you to your sources, and tells you when one of your answers
-is ready to go into the draft. You drag that answer across, or copy and paste it.
+the questions and points you to your sources, and never tells you what to do. The
+one thing it says outright is a correction, when you've got a fact wrong, pointing to
+where in your text it is. When one of your answers looks ready, it asks whether it
+belongs in the draft. You drag that answer across, or copy and paste it.
 
 Nudge combines two earlier apps. From [Hush](https://github.com/laffan/hush) it takes
 the document list and the editor, including Hush's Markdown flavour and keyboard
