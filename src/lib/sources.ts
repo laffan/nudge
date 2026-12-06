@@ -2,9 +2,11 @@
 // copied into the app (so it reads, and is cited, offline) and its text
 // read out once, page by page. A Zotero work also brings the writer's own
 // annotations on its PDF and their notes — the part of their thinking
-// that already exists — which the guide is given ahead of the text.
+// that already exists — which the guide is given ahead of the text. A
+// folder of files can be attached too (folders.ts).
 import { browserSaveFile } from "./browserBackend";
 import { newId, updateCurrent } from "./documents";
+import { forgetFolder } from "./folders";
 import { extractPdf } from "./pdf/text";
 import { toast, useApp } from "./store";
 import { invoke, isTauri } from "./tauri";
@@ -129,6 +131,7 @@ export async function addZoteroItems(items: ZItem[]): Promise<void> {
 export async function removeSource(id: string): Promise<void> {
   updateCurrent((d) => ({ ...d, sources: d.sources.filter((s) => s.id !== id) }));
   textCache.delete(id);
+  forgetFolder(id);
   if (useApp.getState().viewer?.sourceId === id) useApp.getState().closeViewer();
   try {
     await invoke("delete_source", { id });

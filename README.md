@@ -21,12 +21,23 @@ conversation, including page citations that open the PDF at the cited passage.
   the document is for and attach supporting PDFs, then press **Begin**. After that the
   goal stays at the top (click it to edit), the review bar is attached under it once
   the document has been reviewed, your sources appear as chips, and the conversation
-  runs below. Under the composer is what the document has cost with each service
+  runs below. The composer at the foot is the document's own editor, full width in
+  the conversation's margins, with the same Markdown, shortcuts and formatting, so an
+  answer is written the way the document is. Enter sends; Shift-Enter starts a new
+  line. Under the composer is what the document has cost with each service
   (for example "OpenAI $0.0042 · Anthropic $0.0310"); hovering a service shows the
   cost by model. To its right, **Use Local** moves this document's conversation to
   the on-device model, with its attached sources; the costs then give way to
   the on-device model's name and **Use APIs**, which moves it back. The choice is kept with the document, and
   Review keeps its own service.
+  - **Save & reset chat** is the default when you edit the goal. The conversation
+    so far, with its reviews, is put aside and a new one begins from the new goal.
+    **Save goal only** keeps the conversation going under the new goal instead.
+  - **Earlier conversations** (the clock beside the goal, once there are any) lists
+    the conversations put aside. Each is named by the AI for how its goal differed
+    from the new one. Choosing one goes back to it, and the conversation you leave
+    is put aside in its place. The pencil renames one; the bin deletes it, with a
+    second press to confirm.
   - **History marks** run down the left edge of the conversation, a short rule for
     each section of it. The guide names each section in one to three words as it
     goes. Conversations from before this feature get names worked out from their
@@ -102,6 +113,20 @@ You can attach sources at any time from the paperclip in the composer: a **PDF f
 Files**, or works **from Zotero**. A work from Zotero brings its PDF (copied in, so it
 can be read offline), your highlights and comments on it, and your notes. The AI
 reads your annotations before the full text.
+
+A **Folder…** can be attached too. The AI is given the folder's whole file list
+(paths, sizes, dates, and the first line of text files) but none of the files'
+text, until you ask about them. The ask can be loose: a file's name, a subfolder,
+a theme, a span of dates. The AI then opens the files that fit (text, Markdown and
+PDF files), reads them, and answers; they stay open for the rest of the
+conversation. The folder's chip shows how many are open, and pressing it lists
+them, each with a way to put it away. The folder is read where it is, so files
+added later are seen.
+
+The AI doesn't write for you, but it does find things: ask where you made a point,
+or for the passages in a source about something, and it quotes them as links. Your
+%%comments%% are treated as planning, and the AI asks about them to help you work
+out where they lead.
 
 ## Online and offline
 

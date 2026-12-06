@@ -38,9 +38,10 @@ src/
                      document's name, its goal beneath, then its date. With the
                      list closed, App.tsx shows a narrow rail (toggle, New,
                      Settings) in its place
-    chat/ChatPanel   goal screen (name, goal, sources), goal card, review bar,
-                     conversation (the guide's replies hidden or not), composer,
-                     and under it what the document has
+    chat/ChatPanel   goal screen (name, goal, sources), goal card (edited:
+                     Save & reset chat, or Save goal only), review bar,
+                     conversation (the guide's replies hidden or not), composer
+                     (the document's editor, `createComposer`), and under it what the document has
                      cost by service, with Use Local / Use APIs. The name and the goal are separate;
                      documents that earlier versions named after their goal show
                      as Untitled (`shownTitle` in lib/documents.ts)
@@ -62,7 +63,10 @@ src/
                      into it, its questions underlined (lib/ai/questions.ts).
                      The guide's and the reviewer's text can't be selected or
                      dragged (`user-select: none` in chat.css)
-    chat/Sources     source chips, the attach menu, the goal screen's drop zone
+    chat/Snapshots   the earlier conversations beside the goal: go back to one,
+                     rename it, delete it (two presses)
+    chat/Sources     source chips (a folder's lists its open files, each to put
+                     away), the attach menu, the goal screen's drop zone
     ReviewButton     Review, with its menu (include the attached PDFs or not)
     CopyButton       the document's copy menu: Markdown, or as a Google Doc
     DocumentPane     the editor's column: title, word count, copy / export, and
@@ -78,7 +82,10 @@ src/
                      CaretSettings), EditorSettings, ChatSettings,
                      ShortcutSettings
   editor/
-    editor.ts        the CodeMirror setup; snippet drops; word count; export
+    editor.ts        the CodeMirror setup, shared by the document and the
+                     conversation's composer (`writing`; the composer leaves out
+                     typewriter mode, and ↩ sends); snippet drops; word count;
+                     export
     shortcuts.ts     every shortcut: id, default binding (Hush's), command
     modes.ts         focus mode
     typewriter.ts    typewriter mode: the dashed line, dragged to place, that
@@ -117,6 +124,11 @@ src/
                      `chatChoice`, with the document's Use Local / Use APIs);
                      is a use ready (`readyFor`)?
     sources.ts       attach PDFs and Zotero works; their text, page by page
+    folders.ts       folder sources: pick (Tauri's dialog, or the file input in
+                     a browser), list (cached 30 s), a file's text (PDFs through
+                     pdf.js), put open files away
+    snapshots.ts     Save & reset chat: a conversation put aside, named by the
+                     model from how its goal differed; go back, rename, delete
     zoteroHelper.ts  opening a source: in the viewer column, or a work from
                      Zotero in Zotero Helper (a zoterohelper:// link)
     zotero.ts        Zotero items → titles, creators, annotations, notes
@@ -135,7 +147,10 @@ src/
                      localModels.ts (the offline catalog and why), questions.ts
                      (the sentences of a reply that ask something, underlined),
                      topics.ts (each reply's topic tag; the conversation's
-                     sections, for the history marks)
+                     sections, for the history marks), folderContext.ts (a
+                     folder's list and open files in a request; the guide's
+                     [[load:S:path]] answers, which chat.ts turns into opened
+                     files and a second request)
 src-tauri/src/
   lib.rs             every command; the opt-in smoke test of the on-device path
   ios.rs             iPad only: the status bar hidden (tao's view controller); the
@@ -144,6 +159,9 @@ src-tauri/src/
   settings.rs        keys, Zotero library, uses, the on-device model (settings.json);
                      the keys never go back to the frontend (`without_keys`)
   usage.rs           the AI usage log (usage.json)
+  folders.rs         a folder source's file list (path, size, date, a text
+                     file's first line; hidden files skipped; 4,000 at most) and
+                     one of its files, which may not leave the folder
   storage.rs         documents/<id>.json + index.json; sources/<id>.pdf + .text.json
   zotero.rs          Web API v3, read-only: verify, collections, search, children,
                      annotations, file
@@ -493,11 +511,46 @@ every sentence of it is, so a message split up or moved apart since still counts
 - ask one question at a time;
 - build on what the writer said;
 - keep the whole document in view;
-- never draft or rewrite the document's prose;
+- never draft or rewrite the document's prose, but find passages when asked (in
+  the document, the sources or open folder files), quoted exactly as references;
+- treat %%comments%% as the writer's planning, and ask about them to help tease
+  out where they're going;
 - say when an answer is ready to go into the draft;
 - bring the sources in, the writer's own annotations first;
 - keep its turns short;
-- open each reply with a topic tag, for the history marks.
+- open each reply with a topic tag, for the history marks;
+- open a folder's files, when the writer's request points to them, by answering
+  with nothing but `[[load:S:path]]` markers (FOLDERS).
+
+## Folder sources
+
+A folder source is read where it is, not copied in. Each request carries its whole
+file list (src-tauri/src/folders.rs: path, size, date, a text file's first line),
+so a loose request (a subfolder, a theme, a span of dates) can be matched against
+it, and the text of only the files the guide has opened. The guide opens files by
+answering with `[[load:S:path]]` markers and nothing else. `stream` in
+lib/ai/chat.ts catches that answer: the markers are kept out of the streamed text,
+the paths are matched to the list (exactly, else ignoring case, else by the end of
+the path), recorded on the source (`folder.loaded`, at most 12, oldest dropped),
+and the turn is asked again with their text. Two such rounds at most; the reply
+that follows is kept as usual. Opened files stay open, in every later request,
+until put away from the chip. Online the list is cut at 60,000 characters and the
+open files share up to 300,000; on the device the list and open files get 10% and
+20% of the budget. Text, Markdown and PDF files can be read (PDFs through pdf.js,
+pages run together); other files are listed as unreadable.
+
+## Save & reset chat
+
+Editing the goal offers **Save & reset chat** (the default, ⌘↩) and **Save goal
+only**. Save & reset puts the conversation, its reviews and the point being worked
+on into a `ChatSnapshot` at the head of `NudgeDoc.snapshots`, and begins a new
+conversation from the new goal. The snapshot is named by the conversation's model
+(SNAPSHOT_NAMER: two to six words for what the saved goal had that the new one
+doesn't, given both goals and the saved conversation's topics), and goes by the
+start of its goal until then or if that fails. Going back to a snapshot swaps it
+with the open conversation, which is put aside and named the same way. A rename
+by hand made while a name is coming keeps the writer's. The document's costs
+(`documentCosts`) include the snapshots'.
 
 The first message of a conversation (`kickoffMessage`) states the goal on the
 writer's behalf. It is shown as the goal card, not as a message of theirs.
@@ -619,7 +672,10 @@ scripted. With a source attached, the scripted guide cites a real sentence of it
 citations and the viewer can be exercised. The scripted review quotes the draft's
 own words as document references. The scripted replies carry topic tags, so the
 history marks show. Replies report the model asked for, so the cost
-estimates show. Zotero, model lists and downloads say they need the app.
+estimates show. With a folder attached (held in memory, through the file input), a
+message that mentions the folder, files or notes is answered with a `[[load:…]]`
+for its first file, so the opening round can be exercised; a snapshot is named
+"Earlier goal, before the change". Zotero, model lists and downloads say they need the app.
 
 ## iOS linking
 
@@ -698,5 +754,8 @@ builds.
 - Downloaded models live in the app's data folder, which iOS includes in device
   backups. Excluding them (`NSURLIsExcludedFromBackupKey`) needs a small native call.
 - Zotero is read-only here: nothing is written back.
+- Attaching a folder on iPad goes through the dialog plugin's folder picker, which
+  has not been tried there; access to a folder outside the app's sandbox may need a
+  security-scoped bookmark to survive a restart.
 - Opening works in Zotero Helper has been checked in a browser (the link each chip
   and citation makes) but not yet between the two apps on a Mac or an iPad.

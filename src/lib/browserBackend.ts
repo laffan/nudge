@@ -170,10 +170,23 @@ export async function browserStream(cmd: string, args: Record<string, unknown>, 
   const quote = m ? m[2].split(/\s+/).slice(0, 9).join(" ") : "";
   const cite = quote ? ` Your first source puts it this way: [[cite:1:${m![1]}:${quote}]] — does that match your experience?` : "";
   const reviewing = req.system.startsWith("You review");
+  // A snapshot's name (lib/snapshots.ts), and opening a folder's files when
+  // the writer asks about them (lib/ai/folderContext.ts), as a model would.
+  const scripted = (t: string) => browserReply(t, onEvent, req.model);
+  if (req.system.startsWith("You name a saved conversation")) return scripted("Earlier goal, before the change");
+  const folder = /## Source (\d+)\. Folder:[\s\S]*?\n- ([^·\n]+?) ·/.exec(req.system);
+  const lastWords = req.messages[req.messages.length - 1]?.content ?? "";
+  if (folder && !req.system.includes("### Open file:") && /\b(folder|files?|notes)\b/i.test(lastWords.split("</document>").pop() ?? "")) {
+    return scripted(`[[topic:The folder]] [[load:${folder[1]}:${folder[2].trim()}]]`);
+  }
   const draft = /<document>\n([\s\S]*?)\n<\/document>/.exec(req.messages[req.messages.length - 1]?.content ?? "")?.[1] ?? "";
   const text = reviewing
     ? `${reviewScript(draft)}\n\n_(This is a scripted review: the browser preview has no model.)_`
     : `${SCRIPT[turn % SCRIPT.length]}${turn === 0 ? cite : ""}\n\n_(This is a scripted reply: the browser preview has no model.)_`;
+  return browserReply(text, onEvent, req.model);
+}
+
+async function browserReply(text: string, onEvent: (e: unknown) => void, model: string): Promise<void> {
   const send = (e: StreamEvent) => onEvent(e);
   send({ type: "status", message: "Thinking…" });
   await new Promise((r) => setTimeout(r, 300));
@@ -186,7 +199,7 @@ export async function browserStream(cmd: string, args: Record<string, unknown>, 
     type: "done",
     usage: { inputTokens: 1200, outputTokens: text.length >> 2, cachedInputTokens: 0, cacheWriteTokens: 0 },
     // As the app would: the model asked for, so its cost can be estimated.
-    model: req.model || "preview",
+    model: model || "preview",
     stop: stopped ? "stopped" : "end_turn",
   });
 }

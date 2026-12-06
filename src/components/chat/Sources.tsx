@@ -1,16 +1,70 @@
 // The sources attached to a document: chips under the conversation's head
 // (a press opens the source — in the viewer, or in Zotero Helper when
 // Settings → Zotero says so for works from Zotero; × detaches), the attach
-// menu (a PDF from Files, or works from Zotero), and the drop zone the goal
-// screen uses.
+// menu (a PDF from Files, a folder, or works from Zotero), and the drop zone
+// the goal screen uses. A folder's chip opens a list of the files the guide
+// has open, each of which can be put away (lib/folders.ts).
 import { useRef, useState } from "react";
+import { pickFolder, unloadFolderFile } from "../../lib/folders";
 import { addPdfFiles, removeSource } from "../../lib/sources";
 import { useApp } from "../../lib/store";
 import type { Source } from "../../lib/types";
 import { canOpenSource, openSource, opensInZoteroHelper } from "../../lib/zoteroHelper";
-import { BookIcon, CloseIcon, PaperclipIcon, PdfIcon, Spinner } from "../Icons";
+import { BookIcon, CloseIcon, FolderIcon, PaperclipIcon, PdfIcon, Spinner } from "../Icons";
+
+/** A folder's chip: its name and how many of its files the guide has
+ *  open; pressed, the list of those, each with a way to put it away. */
+function FolderChip({ source, n }: { source: Source; n: number }) {
+  const [open, setOpen] = useState(false);
+  const folder = source.folder!;
+  const loaded = folder.loaded;
+  const where = folder.path || "held in this browser session";
+  return (
+    <span className="source-chip folder-chip" title={`${source.title}\n${folder.files} files · ${where}`}>
+      <button className="source-open" onClick={() => setOpen((o) => !o)} title="The files the guide has open">
+        <span className="source-n">{n}</span>
+        <FolderIcon size={13} />
+        <span className="source-title">{source.title}</span>
+        <span className="source-notes" title={`${loaded.length} of ${folder.files} files open`}>
+          {loaded.length}/{folder.files}
+        </span>
+      </button>
+      <button className="source-x" title="Detach" onClick={() => void removeSource(source.id)}>
+        <CloseIcon size={11} />
+      </button>
+      {open && (
+        <>
+          <div className="menu-scrim" onClick={() => setOpen(false)} />
+          <div className="menu folder-menu">
+            <div className="menu-head">
+              {loaded.length ? `Open in the conversation (${loaded.length})` : "No files open. Ask the guide about the folder's files and it opens the ones you mean."}
+            </div>
+            {loaded.map((p) => (
+              <div key={p} className="folder-file">
+                <span title={p}>{p}</span>
+                <button className="icon-btn" title="Put away" onClick={() => unloadFolderFile(source.id, p)}>
+                  <CloseIcon size={11} />
+                </button>
+              </div>
+            ))}
+            {loaded.length > 1 && (
+              <button className="folder-clear" onClick={() => unloadFolderFile(source.id)}>
+                Put all away
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </span>
+  );
+}
 
 export function SourceChip({ source, n }: { source: Source; n: number }) {
+  if (source.kind === "folder" && source.folder) return <FolderChip source={source} n={n} />;
+  return <FileChip source={source} n={n} />;
+}
+
+function FileChip({ source, n }: { source: Source; n: number }) {
   const settings = useApp((s) => s.settings);
   const viewing = useApp((s) => s.viewer?.sourceId === source.id);
   const inHelper = opensInZoteroHelper(source, settings);
@@ -92,6 +146,14 @@ export function AttachMenu() {
             <button
               onClick={() => {
                 setOpen(false);
+                void pickFolder();
+              }}
+            >
+              <FolderIcon size={15} /> Folder…
+            </button>
+            <button
+              onClick={() => {
+                setOpen(false);
                 if (zoteroReady) setPicker(true);
                 else openSettings("zotero");
               }}
@@ -131,7 +193,11 @@ export function DropZone() {
       {input}
       <PdfIcon size={22} />
       <div>
-        Drop PDFs here, <button className="link" onClick={pick}>choose from Files</button>, or{" "}
+        Drop PDFs here, <button className="link" onClick={pick}>choose from Files</button>,{" "}
+        <button className="link" onClick={() => void pickFolder()}>
+          attach a folder
+        </button>
+        , or{" "}
         <button className="link" onClick={() => (zoteroReady ? setPicker(true) : openSettings("zotero"))}>
           add from Zotero
         </button>

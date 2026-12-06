@@ -1,9 +1,11 @@
 // The conversation column. A new document opens on its goal screen: what
 // the document is for, and the PDFs that bear on it. Once begun, the goal
 // stays at the head (it can be edited), with the review bar attached under
-// it once the document has been reviewed (ReviewBar.tsx) and the sources
+// it once the document has been reviewed (ReviewBar.tsx), the earlier
+// conversations beside it (Snapshots.tsx), and the sources
 // under that; the conversation runs below, with its history marks down the
-// left (HistoryMarks.tsx), and the composer is at the foot, over what the
+// left (HistoryMarks.tsx), and the composer (the document's own editor,
+// full width) is at the foot, over what the
 // document has cost with each service and the switch between the online
 // services and the on-device model.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -14,12 +16,16 @@ import { sectionsOf } from "../../lib/ai/topics";
 import { documentCosts } from "../../lib/ai/usage";
 import { updateCurrent } from "../../lib/documents";
 import { chatChoice, choiceFor, modelOf, onlineChoice, providerLabel, readyFor } from "../../lib/settings";
+import { saveAndReset } from "../../lib/snapshots";
 import { toast, useApp, usePrefs } from "../../lib/store";
 import type { NudgeDoc } from "../../lib/types";
 import { RetryIcon, SendIcon, StopIcon } from "../Icons";
+import { caretClasses, caretColor } from "../../editor/caret";
+import { createComposer, type EditorHandles } from "../../editor/editor";
 import { HistoryMarks, holdPlace, type Mark } from "./HistoryMarks";
 import { MessageBubble, StreamingBubble } from "./MessageBubble";
 import { ReviewBar } from "./ReviewBar";
+import { SnapshotMenu } from "./Snapshots";
 import { AttachMenu, DropZone, SourceChip } from "./Sources";
 
 function GoalSetup({ doc }: { doc: NudgeDoc }) {
@@ -82,9 +88,19 @@ function GoalSetup({ doc }: { doc: NudgeDoc }) {
   );
 }
 
+/** The goal at the head of the conversation. Edited, its default is Save
+ *  & reset chat: the conversation so far is put aside under a name
+ *  (Snapshots.tsx) and a new one begins from the new goal. Save goal only
+ *  keeps the conversation going under the new goal. */
 function GoalCard({ doc }: { doc: NudgeDoc }) {
   const [editing, setEditing] = useState(false);
   const [goal, setGoal] = useState(doc.goal);
+  const busy = useApp((s) => Boolean(s.streaming));
+  const reset = () => {
+    if (!goal.trim() || busy) return;
+    setEditing(false);
+    void saveAndReset(goal);
+  };
   if (editing) {
     return (
       <div className="goal-card editing">
@@ -93,74 +109,120 @@ function GoalCard({ doc }: { doc: NudgeDoc }) {
           rows={3}
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setEditing(false);
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) reset();
+          }}
         />
         <div className="goal-card-actions">
           <button className="btn" onClick={() => setEditing(false)}>
             Cancel
           </button>
           <button
-            className="btn primary"
+            className="btn"
+            title="Keep this conversation, under the new goal"
             onClick={() => {
               updateCurrent((d) => ({ ...d, goal: goal.trim() || d.goal }));
               setEditing(false);
             }}
           >
-            Save goal
+            Save goal only
+          </button>
+          <button
+            className="btn primary"
+            disabled={!goal.trim() || busy}
+            title="Put this conversation aside, named for how the goal changed, and begin a new one (⌘↩)"
+            onClick={reset}
+          >
+            Save &amp; reset chat
           </button>
         </div>
       </div>
     );
   }
   return (
-    <button className="goal-card" title="Edit the goal" onClick={() => { setGoal(doc.goal); setEditing(true); }}>
-      <span className="goal-label">Goal</span>
-      <span className="goal-text">{doc.goal}</span>
-    </button>
+    <div className="goal-row">
+      <button className="goal-card" title="Edit the goal" onClick={() => { setGoal(doc.goal); setEditing(true); }}>
+        <span className="goal-label">Goal</span>
+        <span className="goal-text">{doc.goal}</span>
+      </button>
+      <SnapshotMenu snapshots={doc.snapshots ?? []} />
+    </div>
   );
 }
 
+/** The composer: the document's own editor (editor.ts `createComposer`),
+ *  full width and unboxed, in the conversation's margins, so an answer is
+ *  written as the document is. ↩ sends, ⇧↩ starts a new line. Under it,
+ *  the attach menu and Send / Stop. */
 function Composer({ busy }: { busy: boolean }) {
-  const [draft, setDraft] = useState("");
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const editor = useRef<EditorHandles | null>(null);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const [empty, setEmpty] = useState(true);
+  const prefs = usePrefs();
+
+  useEffect(() => {
+    if (!host.current) return;
+    const p = usePrefs.getState();
+    const ed = createComposer(
+      host.current,
+      (text) => setEmpty(!text.trim()),
+      (text) => {
+        const t = text.trim();
+        if (!t || busyRef.current) return false;
+        void sendMessage(t);
+        return true;
+      },
+      { shortcuts: p.shortcuts, focus: p.focusMode, spellcheck: p.spellcheck, hint: "Your answer, in full sentences…" },
+    );
+    editor.current = ed;
+    return () => {
+      ed.view.destroy();
+      editor.current = null;
+    };
+  }, []);
+  useEffect(() => editor.current?.setShortcuts(prefs.shortcuts), [prefs.shortcuts]);
+  useEffect(() => editor.current?.setModes(prefs.focusMode, false), [prefs.focusMode]);
+  useEffect(() => editor.current?.setSpellcheck(prefs.spellcheck), [prefs.spellcheck]);
+
   const send = () => {
-    const t = draft.trim();
-    if (!t || busy) return;
-    setDraft("");
+    const v = editor.current?.view;
+    const t = v?.state.doc.toString().trim();
+    if (!v || !t || busy) return;
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: "" } });
     void sendMessage(t);
+    v.focus();
   };
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
-  }, [draft]);
   return (
-    <div className="composer">
-      <AttachMenu />
-      <textarea
-        id="chat-composer"
-        ref={ref}
-        rows={1}
-        value={draft}
-        placeholder="Your answer…"
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            send();
-          }
-        }}
+    <div
+      className="composer"
+      style={
+        {
+          "--doc-font": `"${prefs.editorFont}", "iA Writer Quattro", Georgia, serif`,
+          "--doc-line-height": prefs.lineHeight,
+        } as React.CSSProperties
+      }
+    >
+      <div
+        className={`doc-editor composer-editor ${caretClasses(prefs.caretShape, prefs.caretAnimation)}${prefs.focusMode ? " focus" : ""}`}
+        style={{ "--caret": caretColor(prefs.caretColor) } as React.CSSProperties}
+        ref={host}
       />
-      {busy ? (
-        <button className="send-btn stop" title="Stop" onClick={stopReply}>
-          <StopIcon />
-        </button>
-      ) : (
-        <button className="send-btn" title="Send (↩)" disabled={!draft.trim()} onClick={send}>
-          <SendIcon />
-        </button>
-      )}
+      <div className="composer-tools">
+        <AttachMenu />
+        <span className="composer-hint">↩ sends · ⇧↩ new line</span>
+        {busy ? (
+          <button className="send-btn stop" title="Stop" onClick={stopReply}>
+            <StopIcon />
+          </button>
+        ) : (
+          <button className="send-btn" title="Send (↩)" disabled={empty} onClick={send}>
+            <SendIcon />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

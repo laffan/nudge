@@ -72,9 +72,22 @@ export interface ZoteroAnnotation {
   sortIndex: string;
 }
 
+/** A folder attached as a source (lib/folders.ts): its files are listed
+ *  for the guide, and read only when the writer's request points to them. */
+export interface FolderInfo {
+  /** Where it is on this computer; empty for a folder held only in this
+   *  browser session (the stand-in backend). */
+  path: string;
+  /** Files in it when last listed. */
+  files: number;
+  /** The files the guide has opened, by path within the folder: their
+   *  text goes with every request until the writer puts them away. */
+  loaded: string[];
+}
+
 export interface Source {
   id: string;
-  kind: "pdf" | "zotero";
+  kind: "pdf" | "zotero" | "folder";
   title: string;
   authors?: string;
   year?: string;
@@ -89,6 +102,7 @@ export interface Source {
   annotations?: ZoteroAnnotation[];
   /** The Zotero item's notes, as plain text. */
   notes?: string[];
+  folder?: FolderInfo;
   addedMs: number;
   status: "reading" | "ready" | "error";
   error?: string;
@@ -139,6 +153,21 @@ export interface Working {
   item: number;
 }
 
+/** A conversation put aside when the goal changed (Save & reset chat),
+ *  with the goal it was for; the writer can go back to it. */
+export interface ChatSnapshot {
+  id: string;
+  /** Written by the model from how the goal changed, until renamed. */
+  name: string;
+  /** Still being named. */
+  naming?: boolean;
+  ts: number;
+  goal: string;
+  messages: ChatMessage[];
+  reviews: Review[];
+  working: Working | null;
+}
+
 export interface NudgeDoc {
   id: string;
   title: string;
@@ -160,6 +189,9 @@ export interface NudgeDoc {
   chatService?: "local" | "online";
   sources: Source[];
   costUsd: number;
+  /** Earlier conversations, newest first (missing on documents from
+   *  before Save & reset chat). */
+  snapshots?: ChatSnapshot[];
 }
 
 export interface DocSummary {

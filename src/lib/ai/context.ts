@@ -8,11 +8,13 @@
 // the whole request has to fit a few thousand tokens, so the budget is
 // shared out: instructions and goal first, then the writer's annotations,
 // the document, the passages retrieved for this turn, and as much of the
-// conversation as is left, newest first.
+// conversation as is left, newest first. A folder source gives its file
+// list and the text of the files the guide has opened (folderContext.ts).
 import type { NudgeDoc, Source, ZoteroAnnotation } from "../types";
 import { sourcePages } from "../sources";
 import { markedText } from "../pdf/text";
-import { CITATIONS, DOC_REFS, GUIDE, REVIEW_SHARED, REVIEWER, SOURCES_LEFT_OUT, workingOnBlock } from "./prompts";
+import { CITATIONS, DOC_REFS, FOLDERS, GUIDE, REVIEW_SHARED, REVIEWER, SOURCES_LEFT_OUT, workingOnBlock } from "./prompts";
+import { folderSection } from "./folderContext";
 import { earlierReviewsBlock, workingPoint } from "./reviews";
 import { retrieve } from "./retrieval";
 
@@ -56,6 +58,13 @@ function sourceHead(s: Source, n: number, annotationChars: number): string {
   if (s.abstract) bits.push(`- Abstract: ${s.abstract}`);
   if (!s.hasFile) bits.push("- (No PDF: only the details above are available.)");
   return bits.join("\n");
+}
+
+/** A source's head for the on-device model; a folder's list and open
+ *  files get a share of the budget of their own. */
+async function localHead(s: Source, n: number, annotationChars: number, budget: number): Promise<string> {
+  if (s.kind !== "folder") return sourceHead(s, n, annotationChars);
+  return folderSection(s, n, Math.floor(budget * 0.1), Math.floor(budget * 0.2));
 }
 
 /** The document as the guide sees it, cut to `maxChars` (keeping its
@@ -106,6 +115,10 @@ export async function buildReview(doc: NudgeDoc, local: { nCtx: number; replyTok
   if (!local) {
     const budget = Math.max(60_000, Math.floor(400_000 / Math.max(1, ready.length)));
     for (const s of ready) {
+      if (s.kind === "folder") {
+        parts.push(await folderSection(s, doc.sources.indexOf(s) + 1, 40_000, 120_000));
+        continue;
+      }
       let body = "";
       if (s.hasFile) {
         const { text, truncated } = markedText(await sourcePages(s.id), Math.min(150_000, budget));
@@ -115,7 +128,8 @@ export async function buildReview(doc: NudgeDoc, local: { nCtx: number; replyTok
     }
   } else {
     const budget = Math.max(2000, (local.nCtx - local.replyTokens - 200) * CPT);
-    for (const s of ready) parts.push(sourceHead(s, doc.sources.indexOf(s) + 1, Math.floor((budget * 0.1) / Math.max(1, ready.length))));
+    const share = Math.floor((budget * 0.1) / Math.max(1, ready.length));
+    for (const s of ready) parts.push(await localHead(s, doc.sources.indexOf(s) + 1, share, budget));
     docChars = Math.floor(budget * 0.4);
     earlierChars = Math.floor(budget * 0.12);
     const passages = anyText ? await retrieve(ready, `${doc.goal} ${doc.content}`.slice(0, 4000), Math.floor(budget * 0.2)) : [];
@@ -130,6 +144,7 @@ export async function buildReview(doc: NudgeDoc, local: { nCtx: number; replyTok
     REVIEWER,
     DOC_REFS,
     anyText ? CITATIONS : "",
+    ready.some((s) => s.kind === "folder") ? FOLDERS : "",
     `# The writer's goal\n\n${doc.goal.trim() || "(not stated)"}`,
     parts.length
       ? `# Sources\n\n${parts.join("\n\n---\n\n")}`
@@ -156,6 +171,10 @@ export async function buildOnline(doc: NudgeDoc): Promise<Built> {
   const parts: string[] = [];
   for (const [i, s] of doc.sources.entries()) {
     if (s.status !== "ready") continue;
+    if (s.kind === "folder") {
+      parts.push(await folderSection(s, i + 1, 60_000, Math.min(300_000, sourceBudget * 2)));
+      continue;
+    }
     let body = "";
     if (s.hasFile) {
       const { text, truncated } = markedText(await sourcePages(s.id), Math.min(150_000, sourceBudget));
@@ -163,10 +182,12 @@ export async function buildOnline(doc: NudgeDoc): Promise<Built> {
     }
     parts.push(sourceHead(s, i + 1, 20_000) + body);
   }
+  const folders = doc.sources.some((s) => s.kind === "folder");
   const system = [
     GUIDE,
     DOC_REFS,
-    parts.length ? CITATIONS : "",
+    doc.sources.some((s) => s.kind !== "folder" && s.status === "ready") ? CITATIONS : "",
+    folders ? FOLDERS : "",
     `# The writer's goal\n\n${doc.goal.trim() || "(not stated)"}`,
     parts.length ? `# Sources\n\n${parts.join("\n\n---\n\n")}` : "# Sources\n\nNo sources are attached.",
   ]
@@ -183,12 +204,14 @@ export async function buildOnline(doc: NudgeDoc): Promise<Built> {
 export async function buildLocal(doc: NudgeDoc, nCtx: number, replyTokens: number): Promise<Built> {
   const budget = Math.max(2000, (nCtx - replyTokens - 200) * CPT);
   const ready = doc.sources.filter((s) => s.status === "ready");
-  const heads = ready.map((s) => sourceHead(s, doc.sources.indexOf(s) + 1, Math.floor((budget * 0.15) / Math.max(1, ready.length))));
+  const share = Math.floor((budget * 0.15) / Math.max(1, ready.length));
+  const heads = await Promise.all(ready.map((s) => localHead(s, doc.sources.indexOf(s) + 1, share, budget)));
   const anyText = ready.some((s) => s.hasFile && (s.chars ?? 0) > 0);
   const system = [
     GUIDE,
     DOC_REFS,
     anyText ? CITATIONS : "",
+    ready.some((s) => s.kind === "folder") ? FOLDERS : "",
     `# The writer's goal\n\n${doc.goal.trim() || "(not stated)"}`,
     heads.length ? `# Sources\n\n${heads.join("\n\n")}` : "# Sources\n\nNo sources are attached.",
   ]

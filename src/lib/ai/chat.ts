@@ -5,16 +5,20 @@
 // service and model its use is set to (Settings → AI → Uses). When an
 // online service can't be reached and an on-device model is installed, the
 // request is answered on the device instead (Settings → AI, "Without a
-// network").
+// network"). A reply that only asks to open files of a folder source is
+// not kept: the files are opened and the guide asked again with them
+// (folderContext.ts).
 import { newId, updateCurrent } from "../documents";
 import { chatChoice, choiceFor, modelOf } from "../settings";
 import { invoke, invokeStreaming } from "../tauri";
 import { toast, useApp, type Streaming } from "../store";
 import type { ChatMessage, NudgeDoc, Provider, Review, Settings, StreamEvent, Usage, UseId } from "../types";
 import { buildLocal, buildOnline, buildReview, type Built } from "./context";
+import { parseLoads, resolveLoads, stripLoads, withOpened } from "./folderContext";
 import { localOptionsFor } from "./localModels";
 import { usageCost } from "./models";
 import { kickoffMessage } from "./prompts";
+import { stripTopic } from "./topics";
 import { logUsage } from "./usage";
 
 const LOCAL_REPLY_TOKENS = 700;
@@ -125,17 +129,44 @@ export function reviewsWithSources(doc: NudgeDoc): boolean {
   return doc.reviewSources !== false && doc.sources.length > 0;
 }
 
-async function stream(doc: NudgeDoc, settings: Settings, use: UseId, provider: Provider, model: string): Promise<void> {
-  const built = await build(doc, settings, use, provider);
+/** What the writer sees of a reply as it streams: [[load:…]] markers
+ *  (and the start of one) left out. */
+function shown(text: string): string {
+  return stripLoads(text).replace(/\[\[(l(o(a(d(:[^\]]*)?)?)?)?)?$/, "");
+}
+
+/** Change a document, whether it is the open one or not; returns it as changed. */
+export async function applyTo(docId: string, fn: (d: NudgeDoc) => NudgeDoc): Promise<NudgeDoc | null> {
+  if (useApp.getState().current?.id === docId) {
+    updateCurrent(fn);
+    return useApp.getState().current;
+  }
+  try {
+    const saved = await invoke<NudgeDoc>("load_document", { id: docId });
+    const next = { ...fn(saved), updatedMs: Date.now() };
+    await invoke("save_document", { doc: next });
+    return next;
+  } catch {
+    // the document was deleted meanwhile
+    return null;
+  }
+}
+
+/** Rounds of opening folder files before a reply must stand. */
+const MAX_LOAD_ROUNDS = 2;
+
+async function stream(doc: NudgeDoc, settings: Settings, use: UseId, provider: Provider, model: string, round = 0): Promise<void> {
   const requestId = newId("req");
   const kind: Streaming["kind"] = use === "review" ? "review" : "reply";
-  useApp.getState().setStreaming({ docId: doc.id, requestId, text: "", status: use === "review" ? "Reviewing the document…" : "", kind });
+  const opening = round > 0 ? "Reading the files…" : "";
+  useApp.getState().setStreaming({ docId: doc.id, requestId, text: "", status: use === "review" ? "Reviewing the document…" : opening, kind });
 
   let text = "";
   let usage: Usage | undefined;
   let servedBy = model;
   let stop = "";
   try {
+    const built = await build(doc, settings, use, provider);
     await invokeStreaming<StreamEvent>(
       "ai_chat",
       {
@@ -157,7 +188,9 @@ async function stream(doc: NudgeDoc, settings: Settings, use: UseId, provider: P
         if (e.type === "status") useApp.getState().setStreaming({ ...s, status: e.message });
         else if (e.type === "delta") {
           text += e.text;
-          useApp.getState().setStreaming({ ...s, text, status: "" });
+          const visible = shown(text);
+          const status = stripTopic(visible).trim() ? "" : /\[\[l/.test(text) ? "Looking through the folder…" : s.status;
+          useApp.getState().setStreaming({ ...s, text: visible, status });
         } else if (e.type === "done") {
           usage = e.usage;
           if (e.model) servedBy = e.model;
@@ -171,6 +204,24 @@ async function stream(doc: NudgeDoc, settings: Settings, use: UseId, provider: P
 
   const costUsd = provider === "local" ? 0 : usageCost(servedBy, usage);
   if (usage) logUsage(use, provider, servedBy, usage, costUsd);
+
+  // The guide asked to open files of a folder: open them, and ask again.
+  const loads = use === "chat" && stop !== "stopped" ? parseLoads(text) : [];
+  if (loads.length) {
+    const opened = round < MAX_LOAD_ROUNDS ? await resolveLoads(doc, loads) : [];
+    if (opened.length) {
+      const next = await applyTo(doc.id, (d) => ({ ...withOpened(d, opened), costUsd: d.costUsd + costUsd }));
+      if (!next) return;
+      const names = opened.map((o) => o.path.split("/").pop()).join(", ");
+      toast(`Opened ${opened.length === 1 ? names : `${opened.length} files: ${names}`}`);
+      await stream(next, settings, use, provider, model, round + 1);
+      return;
+    }
+    text = stripLoads(text);
+    if (!text.trim() && stop !== "stopped") text = "I couldn't find the files I was looking for in the folder. Which ones did you mean?";
+  }
+
+  if (use === "chat") text = stripLoads(text);
   if (!text.trim()) {
     if (stop === "stopped") return;
     throw new Error("The model returned an empty reply");
@@ -202,14 +253,5 @@ async function stream(doc: NudgeDoc, settings: Settings, use: UseId, provider: P
         };
   // The reply belongs to the document it was asked in, even if another
   // is open by the time it arrives.
-  if (useApp.getState().current?.id === doc.id) {
-    updateCurrent(add);
-  } else {
-    try {
-      const saved = await invoke<NudgeDoc>("load_document", { id: doc.id });
-      await invoke("save_document", { doc: { ...add(saved), updatedMs: Date.now() } });
-    } catch {
-      // the document was deleted meanwhile
-    }
-  }
+  await applyTo(doc.id, add);
 }

@@ -91,7 +91,7 @@ export interface ServiceCost {
   parts: { model: string; use: UseId; costUsd: number }[];
 }
 
-/** What a document's conversation and reviews have cost, by service. */
+/** What a document's conversations and reviews have cost, by service. */
 export function documentCosts(doc: NudgeDoc): ServiceCost[] {
   const out = new Map<string, ServiceCost>();
   const add = (provider: Provider | undefined, model: string | undefined, use: UseId, cost: number | undefined) => {
@@ -104,8 +104,11 @@ export function documentCosts(doc: NudgeDoc): ServiceCost[] {
     else line.parts.push({ model: m, use, costUsd: cost });
     out.set(provider, line);
   };
-  for (const m of doc.messages) if (m.role === "assistant") add(m.provider, m.model, "chat", m.costUsd);
-  for (const r of doc.reviews) add(r.provider, r.model, "review", r.costUsd);
+  // The conversations put aside with Save & reset chat count too.
+  for (const c of [doc, ...(doc.snapshots ?? [])]) {
+    for (const m of c.messages) if (m.role === "assistant") add(m.provider, m.model, "chat", m.costUsd);
+    for (const r of c.reviews) add(r.provider, r.model, "review", r.costUsd);
+  }
   return [...out.values()];
 }
 
