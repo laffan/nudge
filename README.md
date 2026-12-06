@@ -24,7 +24,7 @@ conversation, including page citations that open the PDF at the cited passage.
   runs below. The composer at the foot is the document's own editor, full width in
   the conversation's margins, with the same Markdown, shortcuts and formatting, so an
   answer is written the way the document is. Enter sends; Shift-Enter starts a new
-  line. Under the composer is what the document has cost with each service
+  line. Drag its top edge, as you would a column's, to make it taller or shorter. Under the composer is what the document has cost with each service
   (for example "OpenAI $0.0042 · Anthropic $0.0310"); hovering a service shows the
   cost by model. To its right, **Use Local** moves this document's conversation to
   the on-device model, with its attached sources; the costs then give way to

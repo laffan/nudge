@@ -22,6 +22,7 @@ import type { NudgeDoc } from "../../lib/types";
 import { RetryIcon, SendIcon, StopIcon } from "../Icons";
 import { caretClasses, caretColor } from "../../editor/caret";
 import { createComposer, type EditorHandles } from "../../editor/editor";
+import { Resizer } from "../Resizer";
 import { HistoryMarks, holdPlace, type Mark } from "./HistoryMarks";
 import { MessageBubble, StreamingBubble } from "./MessageBubble";
 import { ReviewBar } from "./ReviewBar";
@@ -151,10 +152,15 @@ function GoalCard({ doc }: { doc: NudgeDoc }) {
   );
 }
 
+/** Shortest the composer's writing area can be dragged, in px. */
+const MIN_COMPOSER = 60;
+
 /** The composer: the document's own editor (editor.ts `createComposer`),
  *  full width and unboxed, in the conversation's margins, so an answer is
- *  written as the document is. ↩ sends, ⇧↩ starts a new line. Under it,
- *  the attach menu and Send / Stop. */
+ *  written as the document is. ↩ sends, ⇧↩ starts a new line. Its top edge
+ *  is dragged like the columns' edges to make it taller or shorter (the
+ *  height is kept with the other preferences). Under it, the attach menu
+ *  and Send / Stop. */
 function Composer({ busy }: { busy: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorHandles | null>(null);
@@ -195,6 +201,12 @@ function Composer({ busy }: { busy: boolean }) {
     void sendMessage(t);
     v.focus();
   };
+  // Dragging the top edge up makes the writing area taller.
+  const resize = (dy: number) => {
+    const max = Math.max(MIN_COMPOSER, Math.floor(window.innerHeight * 0.7));
+    const h = usePrefs.getState().composerHeight - dy;
+    prefs.set("composerHeight", Math.min(max, Math.max(MIN_COMPOSER, h)));
+  };
   return (
     <div
       className="composer"
@@ -205,14 +217,24 @@ function Composer({ busy }: { busy: boolean }) {
         } as React.CSSProperties
       }
     >
+      <Resizer axis="y" onDrag={resize} />
       <div
         className={`doc-editor composer-editor ${caretClasses(prefs.caretShape, prefs.caretAnimation)}${prefs.focusMode ? " focus" : ""}`}
-        style={{ "--caret": caretColor(prefs.caretColor) } as React.CSSProperties}
+        style={{ "--caret": caretColor(prefs.caretColor), height: prefs.composerHeight } as React.CSSProperties}
         ref={host}
+        onMouseDown={(e) => {
+          // A press in the empty space under the text puts the caret at its end.
+          const v = editor.current?.view;
+          if (v && e.target === e.currentTarget) {
+            e.preventDefault();
+            v.dispatch({ selection: { anchor: v.state.doc.length } });
+            v.focus();
+          }
+        }}
       />
       <div className="composer-tools">
         <AttachMenu />
-        <span className="composer-hint">↩ sends · ⇧↩ new line</span>
+        <span className="composer-gap" />
         {busy ? (
           <button className="send-btn stop" title="Stop" onClick={stopReply}>
             <StopIcon />

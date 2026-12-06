@@ -130,16 +130,17 @@
    unboxed, its text in the conversation's margins (the history column and
    the scroller's padding on the left, the scroller's on the right), set in
    the document's typeface at the conversation's size. */
-.composer { flex: none; border-top: 1px solid var(--border); padding: 4px 16px 0 34px; background: var(--bg-chat); }
-.composer .composer-editor { display: block; max-height: 40vh; overflow-y: auto; }
+.composer { flex: none; position: relative; padding: 0 16px 0 34px; background: var(--bg-chat); }
+/* The top edge (a Resizer) spans the whole column, margins and all. */
+.composer > .resizer.rows { margin: 0 -16px 4px -34px; }
+.composer .composer-editor { display: block; overflow-y: auto; cursor: text; }
 .composer .composer-editor .cm-editor { flex: none; height: auto; background: transparent; }
 .composer .composer-editor .cm-editor.cm-focused { outline: none; }
 .composer .composer-editor .cm-scroller { font-family: var(--doc-font); font-size: var(--chat-font-size, 15px); line-height: var(--doc-line-height, 1.6); padding: 8px 0 4px; overflow: visible; }
-.composer .composer-editor .cm-content { padding: 0; max-width: none; margin: 0; min-height: calc(var(--chat-font-size, 15px) * var(--doc-line-height, 1.6) * 2); }
+.composer .composer-editor .cm-content { padding: 0; max-width: none; margin: 0; }
 .composer .composer-editor[data-finding] .cm-content { padding-top: 52px; }
 .composer-tools { display: flex; align-items: center; gap: 8px; padding: 2px 0 6px; }
-.composer-hint { flex: 1; font-size: 11px; color: var(--muted); opacity: 0; transition: opacity 0.15s; }
-.composer:focus-within .composer-hint { opacity: 1; }
+.composer-gap { flex: 1; }
 .attach-menu { position: relative; }
 .send-btn { flex: none; width: 28px; height: 28px; border-radius: 50%; border: none; background: var(--accent); color: var(--accent-fg); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .send-btn:disabled { opacity: 0.35; cursor: default; }

@@ -1,30 +1,33 @@
-// The handle between two columns: drag it to move the edge. Pointer
-// events, so a finger on the iPad works as a mouse does; text selection
-// is held off while the drag lasts.
+// The handle between two columns (or, `axis="y"`, along the top of the
+// conversation's composer): drag it to move the edge. Pointer events, so a
+// finger on the iPad works as a mouse does; text selection is held off
+// while the drag lasts.
 import { useRef } from "react";
 
-export function Resizer({ onDrag, onEnd }: { onDrag: (dx: number) => void; onEnd?: () => void }) {
+export function Resizer({ onDrag, onEnd, axis = "x" }: { onDrag: (delta: number) => void; onEnd?: () => void; axis?: "x" | "y" }) {
   const last = useRef(0);
+  const at = (e: React.PointerEvent) => (axis === "x" ? e.clientX : e.clientY);
+  const busy = axis === "x" ? "resizing" : "resizing-rows";
   return (
     <div
-      className="resizer"
+      className={axis === "x" ? "resizer" : "resizer rows"}
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={axis === "x" ? "vertical" : "horizontal"}
       onPointerDown={(e) => {
         e.preventDefault();
         (e.target as HTMLElement).setPointerCapture(e.pointerId);
-        last.current = e.clientX;
-        document.body.classList.add("resizing");
+        last.current = at(e);
+        document.body.classList.add(busy);
       }}
       onPointerMove={(e) => {
         if (!(e.target as HTMLElement).hasPointerCapture(e.pointerId)) return;
-        const dx = e.clientX - last.current;
-        last.current = e.clientX;
-        if (dx) onDrag(dx);
+        const d = at(e) - last.current;
+        last.current = at(e);
+        if (d) onDrag(d);
       }}
       onPointerUp={(e) => {
         (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-        document.body.classList.remove("resizing");
+        document.body.classList.remove(busy);
         onEnd?.();
       }}
     />

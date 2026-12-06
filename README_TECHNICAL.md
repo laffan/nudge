@@ -41,7 +41,8 @@ src/
     chat/ChatPanel   goal screen (name, goal, sources), goal card (edited:
                      Save & reset chat, or Save goal only), review bar,
                      conversation (the guide's replies hidden or not), composer
-                     (the document's editor, `createComposer`), and under it what the document has
+                     (the document's editor, `createComposer`; its top edge a
+                     Resizer, its height `composerHeight` in prefs), and under it what the document has
                      cost by service, with Use Local / Use APIs. The name and the goal are separate;
                      documents that earlier versions named after their goal show
                      as Untitled (`shownTitle` in lib/documents.ts)
@@ -67,6 +68,8 @@ src/
                      rename it, delete it (two presses)
     chat/Sources     source chips (a folder's lists its open files, each to put
                      away), the attach menu, the goal screen's drop zone
+    Resizer          a dragged edge: between columns, or (axis "y") along the
+                     composer's top
     ReviewButton     Review, with its menu (include the attached PDFs or not)
     CopyButton       the document's copy menu: Markdown, or as a Google Doc
     DocumentPane     the editor's column: title, word count, copy / export, and

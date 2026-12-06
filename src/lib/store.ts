@@ -151,6 +151,8 @@ export interface Prefs {
   spellcheck: boolean;
   /** Text size of the conversation, in px. */
   chatFontSize: number;
+  /** Height of the composer's writing area, in px (its top edge, dragged). */
+  composerHeight: number;
   /** Underline what the guide asks (lib/ai/questions.ts). */
   underlineQuestions: boolean;
   /** Shortcut id → binding, for the ones rebound in Settings. */
@@ -179,6 +181,7 @@ export const usePrefs = create<Prefs>()(
       showWordCount: true,
       spellcheck: true,
       chatFontSize: 15,
+      composerHeight: 120,
       underlineQuestions: true,
       shortcuts: {},
       set: (key, value) => set({ [key]: value } as Partial<Prefs>),

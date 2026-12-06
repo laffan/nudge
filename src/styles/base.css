@@ -11,6 +11,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
+body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-select: none !important; }
 ::selection { background: var(--selection); }
 button { font: inherit; color: inherit; }
 input, textarea, select { font: inherit; color: inherit; }
