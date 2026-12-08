@@ -143,6 +143,19 @@ const SCRIPT = [
   "Good — that example could open the piece. Try dragging your last answer into the document and we'll build from it. What's the claim you want that example to support?",
 ];
 
+const DISCUSS = [
+  "Fair question. What I meant is that a reader finishing the opening knows the setting but not the claim; one sentence saying what you've come to believe would do it.",
+  "If that claim comes later on purpose, the opening could at least promise it — what would the reader need to expect to keep going?",
+];
+
+/** The line a reviewer opens with: the draft's first and last three words
+ *  as it received them (lib/ai/access.ts). With the middle left out, the
+ *  scripted reviewer still reports both ends, as a model would. */
+function seenLine(draft: string): string {
+  const w = draft.replace(/\[… middle of the document omitted …\]/, " ").match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) ?? [];
+  return `<<seen first="${w.slice(0, 3).join(" ")}" last="${w.slice(-3).join(" ")}">>`;
+}
+
 /** The scripted review, quoting the draft's own opening and closing words
  *  as document references, as the reviewer is asked to. */
 function reviewScript(draft: string): string {
@@ -168,11 +181,14 @@ export async function browserStream(cmd: string, args: Record<string, unknown>, 
   const m = /\[\[page (\d+)\]\]\n([^\n]{20,})/.exec(req.system);
   const quote = m ? m[2].split(/\s+/).slice(0, 9).join(" ") : "";
   const cite = quote ? ` Your first source puts it this way: [[cite:1:${m![1]}:${quote}]] — does that match your experience?` : "";
-  const reviewing = req.system.startsWith("You review");
+  const reviewing = req.system.startsWith("You review a draft");
+  const discussing = req.system.startsWith("You reviewed");
   const draft = /<document>\n([\s\S]*?)\n<\/document>/.exec(req.messages[req.messages.length - 1]?.content ?? "")?.[1] ?? "";
   const text = reviewing
-    ? `${reviewScript(draft)}\n\n_(This is a scripted review: the browser preview has no model.)_`
-    : `${SCRIPT[turn % SCRIPT.length]}${turn === 0 ? cite : ""}\n\n_(This is a scripted reply: the browser preview has no model.)_`;
+    ? `${seenLine(draft)}\n${reviewScript(draft)}\n\n_(This is a scripted review: the browser preview has no model.)_`
+    : discussing
+      ? `${DISCUSS[(turn - 1) % DISCUSS.length]}\n\n_(A scripted reply from ${req.model || "the reviewer"}: the browser preview has no model.)_`
+      : `${SCRIPT[turn % SCRIPT.length]}${turn === 0 ? cite : ""}\n\n_(This is a scripted reply: the browser preview has no model.)_`;
   const send = (e: StreamEvent) => onEvent(e);
   send({ type: "status", message: "Thinking…" });
   await new Promise((r) => setTimeout(r, 300));

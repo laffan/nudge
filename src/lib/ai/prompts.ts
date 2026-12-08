@@ -30,6 +30,18 @@ Write:
 
 Do not rewrite the writer's prose and do not draft replacement sentences: say what to consider, and leave the writing to them. Be direct and concrete, with no preamble and no closing summary. Plain Markdown: the overall sentences, then the numbered list.`;
 
+/** The reviewer's first line, which the app takes out of the review and
+ *  checks against the draft it sent (lib/ai/access.ts): proof of how much
+ *  of the document the reviewer actually has. */
+export const REVIEW_ACCESS = `BEFORE THE REVIEW, on a line of its own, write exactly this, filled in:
+
+    <<seen first="w1 w2 w3" last="w1 w2 w3">>
+
+where first is the first three words of the text between the <document> tags and last is the last three words of it, copied as they appear (Markdown symbols left out). The writer's app removes this line and uses it to check how much of their document you received, so copy from what you actually have; if the text marks a part as omitted, still give the true first and last words. Then write the review. Where the <document> says part of it was omitted, don't comment on what you can't see, and when you refer to its chapters or sections, go by the outline given with it.`;
+
+/** A reviewer's reply to the writer about one point of its review. */
+export const REVIEW_DISCUSS = `You reviewed the writer's draft against their goal (your review is in the conversation). Now the writer wants to talk about one point of it, named in their message. Answer them as the reviewer: explain, clarify, reconsider if they give you good reason, or say what you'd look for. Stay on that point unless they move on. As in the review, don't rewrite their prose or draft sentences for them: say what to consider and leave the writing to them. Keep replies short: a few sentences, plain Markdown. Their messages may come with their document as it now stands, between <document> tags; use it to see what they've changed since the review.`;
+
 /** In place of the sources, for a review the writer asked for without them. */
 export const SOURCES_LEFT_OUT = "The writer has sources for this document but asked for this review without them. Review the draft against the goal on its own terms, and don't judge how it uses sources you can't see.";
 

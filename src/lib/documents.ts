@@ -6,6 +6,7 @@
 import { invoke } from "./tauri";
 import { toast, useApp } from "./store";
 import type { DocSummary, NudgeDoc, Review } from "./types";
+import { withVersion } from "./versions";
 
 export function newId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -49,6 +50,7 @@ export function blankDoc(): NudgeDoc {
     reviewSources: true,
     sources: [],
     costUsd: 0,
+    versions: [],
   };
 }
 
@@ -96,6 +98,8 @@ export async function openDocument(id: string): Promise<void> {
     if (!doc.titled) doc.title = shownTitle(doc.title, doc.goal);
     useApp.getState().setCurrent(doc);
     useApp.getState().closeViewer();
+    // The text as it was when the writer came back to it, for Compare.
+    updateCurrent((d) => withVersion(d, "opened"), { touch: false });
     rememberLastDoc(id);
   } catch (e) {
     toast(`Could not open the document: ${e}`, "error");
@@ -134,12 +138,15 @@ export async function renameDocument(id: string, title: string): Promise<void> {
   }
 }
 
-/** Change the open document and schedule its save. */
-export function updateCurrent(fn: (d: NudgeDoc) => NudgeDoc): void {
+/** Change the open document and schedule its save. Bookkeeping that isn't
+ *  an edit (a version kept as the document opens) passes `touch: false`,
+ *  so the document doesn't move to the top of the list. */
+export function updateCurrent(fn: (d: NudgeDoc) => NudgeDoc, { touch = true } = {}): void {
   const app = useApp.getState();
   const cur = app.current;
   if (!cur) return;
-  const next = { ...fn(cur), updatedMs: Date.now() };
+  const changed = fn(cur);
+  const next = touch ? { ...changed, updatedMs: Date.now() } : changed;
   app.setCurrent(next);
   scheduleSave();
 }

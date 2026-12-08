@@ -12,8 +12,10 @@ export interface Streaming {
   requestId: string;
   text: string;
   status: string;
-  /** A guide's reply, or a review of the document (Review button). */
-  kind: "reply" | "review";
+  /** A guide's reply, a review of the document (Review button), or the
+   *  reviewer's reply about one of its points (`thread`). */
+  kind: "reply" | "review" | "thread";
+  thread?: { reviewId: string; item: number };
 }
 
 /** A message of the writer's, to show where in the document it fits
@@ -24,6 +26,10 @@ export interface PlacementRequest {
   mode: "preview" | "place";
   nonce: number;
 }
+
+/** What Compare sets beside the document as it stands: the clipboard's
+ *  text, or one of the document's versions (the first is the original). */
+export type CompareBase = { kind: "clipboard" } | { kind: "version"; id: string };
 
 export interface Toast {
   id: number;
@@ -51,6 +57,8 @@ interface AppState {
   /** Words of the document to scroll to and light up (a [[doc:…]]
    *  reference in a reply or review). */
   docFocusRequest: { text: string; nonce: number } | null;
+  /** The Compare window: closed when null. */
+  compare: CompareBase | null;
 
   setSettings: (s: Settings) => void;
   setKeys: (k: KeyStatus) => void;
@@ -69,6 +77,7 @@ interface AppState {
   insertIntoDocument: (text: string) => void;
   suggestPlacement: (text: string, mode: PlacementRequest["mode"]) => void;
   showInDocument: (text: string) => void;
+  setCompare: (c: CompareBase | null) => void;
 }
 
 let toastId = 0;
@@ -87,6 +96,7 @@ export const useApp = create<AppState>((set, get) => ({
   insertRequest: null,
   placementRequest: null,
   docFocusRequest: null,
+  compare: null,
 
   setSettings: (settings) => set({ settings }),
   setKeys: (keys) => set({ keys }),
@@ -113,6 +123,7 @@ export const useApp = create<AppState>((set, get) => ({
   insertIntoDocument: (text) => set({ insertRequest: { text, nonce: Date.now() + Math.random() } }),
   suggestPlacement: (text, mode) => set({ placementRequest: { text, mode, nonce: Date.now() + Math.random() } }),
   showInDocument: (text) => set({ docFocusRequest: { text, nonce: Date.now() + Math.random() } }),
+  setCompare: (compare) => set({ compare }),
 }));
 
 export type Theme = "system" | "light" | "dark";
@@ -123,6 +134,10 @@ export interface Prefs {
   viewerWidth: number;
   /** The chat column's share of the space it and the document split. */
   chatShare: number;
+  /** The conversation column shown, or folded to a rail. */
+  chatOpen: boolean;
+  /** The source chips under the goal shown, or folded to a line. */
+  sourcesOpen: boolean;
   theme: Theme;
   fontSize: number;
   lineHeight: number;
@@ -149,6 +164,8 @@ export const usePrefs = create<Prefs>()(
       sidebarWidth: 250,
       viewerWidth: 520,
       chatShare: 0.46,
+      chatOpen: true,
+      sourcesOpen: true,
       theme: "system",
       fontSize: 18,
       lineHeight: 1.6,

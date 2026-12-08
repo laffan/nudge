@@ -19,9 +19,13 @@ conversation, including page citations that open the PDF at the cited passage.
   the document is for and attach supporting PDFs, then press **Begin**. After that the
   goal stays at the top (click it to edit), the review bar is attached under it once
   the document has been reviewed, your sources appear as chips, and the conversation
-  runs below. Under the composer is what the document has cost with each service
+  runs below. The sources fold to a single line ("Sources 3") and stay as you left
+  them. Under the composer is what the document has cost with each service
   (for example "OpenAI $0.0042 · Anthropic $0.0310"); hovering a service shows the
   cost by model.
+  - The button at the top right of the column folds the whole conversation to a
+    narrow rail, as the document list folds (⌘⇧K toggles it; ⌘1 opens it and goes
+    to the composer). The rail shows a spinner while a reply or review is on its way.
 - **Document** (right). Hush's editor. Your own messages in the conversation can be
   dragged into it by their grip (⠿). A text selection inside one of your messages can
   be dragged on its own. **Add to document** puts a message at the caret; while part
@@ -48,9 +52,34 @@ conversation, including page citations that open the PDF at the cited passage.
       is told you're working on it. The point folds to a single line of its own
       ("Working on: Evidence"). **Item complete** greys the point out in the review;
       **Stop working** leaves it as it was. Either way the bar goes back to the
-      whole review.
+      whole review. The two buttons stay in view however narrow or short the
+      window: the point's text scrolls above them.
+    - **Discuss** on a point opens a conversation with the reviewer under it (and
+      the point you're working on shows its conversation too). The replies come
+      from the model that wrote the review, not the guide; the menu beside the
+      reply box switches model for the next message, so you can put the same point
+      to another model midway. Each point's conversation is kept with its review,
+      and its cost counts as Review.
+    - **What the reviewer had.** The reviewer quietly confirms the first and last
+      three words of the document it received, and the app checks them. When all
+      is well the review's foot says so ("Read all 3,214 words"). Otherwise the
+      review opens with a **Limited view** notice: a document too long to send whole
+      (the middle is left out beyond about 60,000 characters, with an outline of the
+      headings in its place, so chapters can still be named), a reviewer that gave
+      the wrong words or none, or sources it had only part of (cut at their page
+      limit, or only passages on the device).
     - A new review takes over from the last, and a point you were working on is put
       down.
+  - **Compare** (beside Copy above the document) sets the document as it stands
+    beside another text, sentence by sentence: edited sentences in orange with the
+    changed words picked out, removals in red, additions in green. Hovering a
+    sentence lights its counterpart, and the two sides scroll together. Compare
+    with the **clipboard** (if it can't be read, paste into the box), the
+    **original**, or a **version**. Versions are kept automatically when the
+    document is opened, before each review, and before a fresh burst of writing
+    half an hour after the last; **Save version** in the Compare window keeps one
+    by hand. The original is the first version and is always kept; of the rest,
+    the newest 40 are.
   - **Quoted words of your document**, in a review or a reply, are links: pressing
     one scrolls the document to those words and lights them. If you've changed the
     words since, it says so.

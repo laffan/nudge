@@ -1,0 +1,77 @@
+/* Compare (components/compare/): two texts side by side, sentence by
+   sentence, after version-diff's styles.css. Its colours for an edit, an
+   addition and a removal are defined here as tokens of their own, for both
+   appearances, since the app has no other use for them. */
+:root {
+  --cmp-add: rgba(46, 160, 67, 0.16);
+  --cmp-add-strong: rgba(46, 160, 67, 0.36);
+  --cmp-add-dot: #2ea043;
+  --cmp-rm: rgba(218, 54, 51, 0.13);
+  --cmp-rm-strong: rgba(218, 54, 51, 0.32);
+  --cmp-rm-dot: #da3633;
+  --cmp-ed: rgba(230, 140, 20, 0.17);
+  --cmp-ed-dot: #d9820f;
+}
+:root[data-theme="dark"] {
+  --cmp-add: rgba(63, 185, 80, 0.18);
+  --cmp-add-strong: rgba(63, 185, 80, 0.4);
+  --cmp-rm: rgba(248, 81, 73, 0.17);
+  --cmp-rm-strong: rgba(248, 81, 73, 0.4);
+  --cmp-ed: rgba(240, 160, 50, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --cmp-add: rgba(63, 185, 80, 0.18);
+    --cmp-add-strong: rgba(63, 185, 80, 0.4);
+    --cmp-rm: rgba(248, 81, 73, 0.17);
+    --cmp-rm-strong: rgba(248, 81, 73, 0.4);
+    --cmp-ed: rgba(240, 160, 50, 0.18);
+  }
+}
+
+.compare-split { position: relative; display: inline-flex; }
+.compare-menu { top: 34px; bottom: auto; left: auto; right: 0; min-width: 240px; }
+.menu button:disabled { opacity: 0.5; cursor: default; }
+.menu button:disabled:hover { background: none; }
+
+.dialog.compare { max-width: 1280px; height: min(860px, 100%); }
+.cmp-head { gap: 12px; flex-wrap: wrap; }
+.cmp-head h2 { flex: none; }
+.cmp-stats { flex: 1; display: flex; gap: 12px; color: var(--muted); font-size: 12.5px; min-width: 0; flex-wrap: wrap; }
+.cmp-stat::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.cmp-stat.ed::before { background: var(--cmp-ed-dot); }
+.cmp-stat.ad::before { background: var(--cmp-add-dot); }
+.cmp-stat.rm::before { background: var(--cmp-rm-dot); }
+.cmp-stat.mv::before { background: transparent; border: 1.5px dashed var(--muted); width: 6px; height: 6px; }
+.cmp-sync { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; cursor: pointer; user-select: none; }
+
+.cmp-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.cmp-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.cmp-pane + .cmp-pane { border-left: 1px solid var(--border); }
+.cmp-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 14px; min-height: 40px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--muted); background: var(--bg-chat); }
+.cmp-pane-head select { height: 28px; max-width: 100%; min-width: 0; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--bg-raised); font-size: 13px; }
+.cmp-pane-head .link { font-size: 12.5px; white-space: nowrap; }
+.cmp-name { font-weight: 600; color: var(--fg-soft); }
+.cmp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.cmp-body:focus-visible { outline: none; }
+.cmp-doc { max-width: 68ch; margin: 0 auto; padding: 24px 28px 40vh; font-family: "iA Writer Quattro", Georgia, serif; font-size: 15.5px; line-height: 1.7; }
+.cmp-doc .para { margin: 0 0 1.1em; white-space: pre-wrap; overflow-wrap: break-word; }
+.cmp-doc .empty { color: var(--muted); font-family: var(--ui-font); font-size: 13px; }
+.cmp-doc .s { border-radius: 3px; padding: 1px 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color 80ms, box-shadow 80ms; }
+.cmp-doc .s.ad { background: var(--cmp-add); }
+.cmp-doc .s.rm { background: var(--cmp-rm); }
+.cmp-doc .s.ed { background: var(--cmp-ed); }
+.cmp-doc .s.mv { text-decoration: underline dashed color-mix(in srgb, var(--fg) 35%, transparent); text-underline-offset: 4px; }
+.cmp-doc .w-del { background: var(--cmp-rm-strong); border-radius: 2px; }
+.cmp-doc .w-ins { background: var(--cmp-add-strong); border-radius: 2px; }
+.cmp-doc .s.hl { box-shadow: 0 0 0 1.5px var(--link); }
+.cmp-doc .s.eq.hl { background: var(--selection); }
+.cmp-paste { display: flex; flex-direction: column; gap: 10px; padding: 20px 24px; max-width: 68ch; margin: 0 auto; }
+.cmp-paste .hint { margin: 0; }
+.cmp-paste textarea { min-height: 220px; resize: vertical; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--bg-raised); outline: none; font-family: "iA Writer Quattro", Georgia, serif; font-size: 15px; line-height: 1.55; }
+.cmp-paste textarea:focus { border-color: var(--accent); }
+.cmp-paste .btn { align-self: flex-end; }
+
+@media (max-width: 760px) {
+  .cmp-doc { padding: 16px 14px 40vh; font-size: 14.5px; }
+}

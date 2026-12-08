@@ -11,6 +11,11 @@
 // (NudgeDoc.working) and goes to the guide with each message
 // (lib/ai/context.ts). Earlier reviews can be read, each with its time,
 // but only the latest is worked from: a new review supersedes the last.
+//
+// Discuss on a point opens a conversation with the reviewer under it
+// (ReviewThread.tsx); the point being worked on shows its conversation
+// too. A review made with less than the whole document, or with sources
+// cut short, opens with a notice saying so (lib/ai/access.ts).
 import { useEffect, useRef, useState } from "react";
 import { localLabel } from "../../lib/ai/localModels";
 import { modelLabel } from "../../lib/ai/models";
@@ -18,8 +23,11 @@ import { latestReview, parseReview, reviewWhen, workingPoint } from "../../lib/a
 import { updateCurrent } from "../../lib/documents";
 import { useApp } from "../../lib/store";
 import type { NudgeDoc, Review, Source } from "../../lib/types";
-import { CheckIcon, ChevronIcon, ClockIcon, CopyIcon } from "../Icons";
+import { streamingVisible, summarizeAccess } from "../../lib/ai/access";
+import { threadOf } from "../../lib/ai/reviewThread";
+import { CheckIcon, ChevronIcon, ClockIcon, CopyIcon, ReplyIcon } from "../Icons";
 import { copyText, plain, ReplyMarkdown, Thinking } from "./MessageBubble";
+import { ReviewThread } from "./ReviewThread";
 
 function reviewer(r: Review): string {
   if (r.provider === "local") return localLabel(r.model ?? "");
@@ -40,7 +48,20 @@ function setDone(reviewId: string, item: number, done: boolean): void {
 
 /** A review's overall sentences, its points (each with what can be done
  *  with it) and anything after them. */
-function ReviewContent({ review, sources, workable }: { review: Review; sources: Source[]; workable: boolean }) {
+function ReviewContent({
+  review,
+  sources,
+  workable,
+  talking = null,
+  onTalk,
+}: {
+  review: Review;
+  sources: Source[];
+  workable: boolean;
+  /** The point whose conversation with the reviewer is open. */
+  talking?: number | null;
+  onTalk?: (item: number | null) => void;
+}) {
   const { intro, points, outro } = parseReview(review.content);
   if (points.length === 0) return <ReplyMarkdown content={review.content} sources={sources} />;
   return (
@@ -68,8 +89,11 @@ function ReviewContent({ review, sources, workable }: { review: Review; sources:
                       Work on this
                     </button>
                   )}
+                  <DiscussButton review={review} item={i} open={talking === i} onClick={() => onTalk?.(talking === i ? null : i)} />
                 </div>
               )}
+              {workable && talking === i && <ReviewThread review={review} item={i} sources={sources} />}
+              {!workable && <ReviewThread review={review} item={i} sources={sources} readOnly />}
               {!workable && done && (
                 <div className="point-tools">
                   <span className="point-done">
@@ -83,6 +107,44 @@ function ReviewContent({ review, sources, workable }: { review: Review; sources:
       </ol>
       {outro && <ReplyMarkdown content={outro} sources={sources} />}
     </>
+  );
+}
+
+/** Opens the conversation with the reviewer under a point; says how many
+ *  messages it holds. */
+function DiscussButton({ review, item, open, onClick }: { review: Review; item: number; open: boolean; onClick: () => void }) {
+  const n = threadOf(review, item).length;
+  return (
+    <button className={`take-up discuss${open ? " open" : ""}${n ? " has" : ""}`} aria-expanded={open} title="Talk with the reviewer about this point" onClick={onClick}>
+      <ReplyIcon size={11} /> {open ? "Close" : n ? `Discuss · ${n}` : "Discuss"}
+    </button>
+  );
+}
+
+/** What the reviewer had of the document and sources, when it wasn't all
+ *  of it (lib/ai/access.ts). */
+function AccessNotice({ review }: { review: Review }) {
+  const [open, setOpen] = useState(false);
+  if (!review.access) return null;
+  const a = summarizeAccess(review.access);
+  if (a.level === "full") return null;
+  return (
+    <div className="access-notice" role="note">
+      <button className="access-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className={`chev${open ? " open" : ""}`}>
+          <ChevronIcon size={12} />
+        </span>
+        <span className="access-label">Limited view</span>
+        <span className="access-short">{a.short}</span>
+      </button>
+      {open && (
+        <ul className="access-details">
+          {a.details.map((d) => (
+            <li key={d}>{d}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -117,6 +179,7 @@ function EarlierReviews({ reviews, sources }: { reviews: Review[]; sources: Sour
             </Toggle>
             {open && (
               <div className="earlier-body">
+                <AccessNotice review={r} />
                 <ReviewContent review={r} sources={sources} workable={false} />
               </div>
             )}
@@ -135,6 +198,7 @@ export function ReviewBar({ doc, sources }: { doc: NudgeDoc; sources: Source[] }
   const [open, setOpen] = useState(false);
   const [pointOpen, setPointOpen] = useState(true);
   const [history, setHistory] = useState(false);
+  const [talking, setTalking] = useState<number | null>(null);
 
   // A review as it arrives opens the bar, on the latest.
   const seen = useRef(latest?.id);
@@ -142,6 +206,7 @@ export function ReviewBar({ doc, sources }: { doc: NudgeDoc; sources: Source[] }
     if (latest && latest.id !== seen.current) {
       setOpen(true);
       setHistory(false);
+      setTalking(null);
     }
     seen.current = latest?.id;
   }, [latest?.id]);
@@ -165,7 +230,9 @@ export function ReviewBar({ doc, sources }: { doc: NudgeDoc; sources: Source[] }
             <span className="review-meta">Reviewing the document…</span>
           </span>
         </div>
-        <div className="review-body">{streaming.text ? <ReplyMarkdown content={streaming.text} sources={sources} /> : <Thinking status={streaming.status} />}</div>
+        <div className="review-body">
+          {streamingVisible(streaming.text) ? <ReplyMarkdown content={streamingVisible(streaming.text)} sources={sources} /> : <Thinking status={streaming.status} />}
+        </div>
       </div>
     );
   }
@@ -194,18 +261,21 @@ export function ReviewBar({ doc, sources }: { doc: NudgeDoc; sources: Source[] }
           </Toggle>
         </div>
         {pointOpen && (
-          <div className="review-body">
+          <div className="review-body talking">
             <ReplyMarkdown content={point.text} sources={sources} />
-            <div className="working-actions">
-              <button className="btn small primary" onClick={() => finish(true)}>
-                <CheckIcon size={13} /> Item complete
-              </button>
-              <button className="btn small" onClick={() => finish(false)}>
-                Stop working
-              </button>
-            </div>
+            <ReviewThread review={review} item={index} sources={sources} />
           </div>
         )}
+        {/* Outside the body, which scrolls: in a narrow or short window a
+            long point would otherwise push these out of sight. */}
+        <div className="working-actions">
+          <button className="btn small primary" onClick={() => finish(true)}>
+            <CheckIcon size={13} /> Item complete
+          </button>
+          <button className="btn small" onClick={() => finish(false)}>
+            Stop working
+          </button>
+        </div>
       </div>
     );
   }
@@ -243,16 +313,18 @@ export function ReviewBar({ doc, sources }: { doc: NudgeDoc; sources: Source[] }
         )}
       </div>
       {open && (
-        <div className="review-body">
+        <div className={`review-body${talking !== null && !history ? " talking" : ""}`}>
           {history ? (
             <EarlierReviews reviews={earlier} sources={sources} />
           ) : (
             <>
-              <ReviewContent review={latest} sources={sources} workable />
+              <AccessNotice review={latest} />
+              <ReviewContent review={latest} sources={sources} workable talking={talking} onTalk={setTalking} />
               <div className="review-foot">
                 <span>
                   Reviewed by {reviewer(latest)}
                   {latest.withSources === false && `, ${WITHOUT}`}
+                  {latest.access && summarizeAccess(latest.access).level === "full" && ` · ${summarizeAccess(latest.access).short}`}
                 </span>
                 <button className="icon-btn" title="Copy the review" onClick={() => copyText(plain(latest.content))}>
                   <CopyIcon size={13} />

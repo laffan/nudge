@@ -198,6 +198,30 @@ export const RetryIcon = ({ size }: P) => (
   </Svg>
 );
 
+/** Two texts side by side (Compare). */
+export const CompareIcon = ({ size }: P) => (
+  <Svg size={size}>
+    <rect x="3.5" y="4" width="7" height="16" rx="1.5" />
+    <rect x="13.5" y="4" width="7" height="16" rx="1.5" />
+    <path d="M6 8.5h2M6 12h2M16 8.5h2M16 12h2M16 15.5h2" />
+  </Svg>
+);
+
+/** A speech bubble (the conversation column, folded). */
+export const ChatIcon = ({ size }: P) => (
+  <Svg size={size}>
+    <path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20l1-4.4A7.5 7.5 0 1 1 20 12.5Z" />
+  </Svg>
+);
+
+/** A reply to something (a review point's thread). */
+export const ReplyIcon = ({ size }: P) => (
+  <Svg size={size}>
+    <path d="M9 7 4 12l5 5" />
+    <path d="M4 12h10a6 6 0 0 1 6 6v1" />
+  </Svg>
+);
+
 export function Spinner({ size = 14 }: P) {
   return <span className="spinner" style={{ width: size, height: size }} aria-label="Working" />;
 }

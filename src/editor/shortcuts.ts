@@ -156,6 +156,7 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: "newDoc", label: "New document", group: "App", binding: "Mod+N" },
   { id: "toggleSidebar", label: "Show / hide the document list", group: "App", binding: "Mod+\\" },
   { id: "toggleViewer", label: "Show / hide the source viewer", group: "App", binding: "Mod+Shift+\\" },
+  { id: "toggleChat", label: "Show / hide the conversation", group: "App", binding: "Mod+Shift+K" },
   { id: "focusChat", label: "Go to the conversation", group: "App", binding: "Mod+1" },
   { id: "focusDocument", label: "Go to the document", group: "App", binding: "Mod+2" },
   { id: "attachZotero", label: "Attach from Zotero", group: "App", binding: "Mod+Shift+I" },

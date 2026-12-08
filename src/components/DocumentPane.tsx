@@ -1,6 +1,7 @@
 // The document column: the writer's text in Hush's editor, under its
 // title, with the word count, the ways out (copy as Markdown, export a .md
-// file) and, last, Review. The editor is made afresh for each document, so
+// file), Compare (with the clipboard or an earlier version) and, last,
+// Review. The editor is made afresh for each document, so
 // undo never reaches into another one. It answers the conversation's
 // requests: Add to document, Suggest placement, and the words a reply or
 // review points to ([[doc:…]]).
@@ -8,12 +9,14 @@ import { useEffect, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { countWords, createEditor, exportMarkdown, insertSnippet, type EditorHandles } from "../editor/editor";
 import { updateCurrent } from "../lib/documents";
+import { beforeEdit } from "../lib/versions";
 import { toast, useApp, usePrefs } from "../lib/store";
 import { invoke, isTauri } from "../lib/tauri";
 import { findInDocument, findPlacement, showPlacement } from "../editor/placement";
 import { copyText } from "./chat/MessageBubble";
 import { CopyIcon, ExportIcon } from "./Icons";
 import { ReviewButton } from "./ReviewButton";
+import { CompareButton } from "./compare/CompareButton";
 
 export let activeEditor: EditorHandles | null = null;
 
@@ -64,7 +67,7 @@ export function DocumentPane() {
       host.current,
       initial,
       (text) => {
-        updateCurrent((d) => ({ ...d, content: text }));
+        updateCurrent((d) => ({ ...beforeEdit(d), content: text }));
         if (wordTimer) clearTimeout(wordTimer);
         wordTimer = setTimeout(() => setWords(countWords(text)), 250);
       },
@@ -152,6 +155,7 @@ export function DocumentPane() {
           <button className="icon-btn" title="Copy as Markdown" onClick={() => { copyText(exportMarkdown(content)); toast("Copied as Markdown"); }}>
             <CopyIcon size={15} />
           </button>
+          <CompareButton />
           <button className="icon-btn" title="Export as a Markdown file" onClick={() => void exportFile(title, content)}>
             <ExportIcon size={15} />
           </button>

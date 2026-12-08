@@ -105,6 +105,25 @@ export interface ChatMessage {
   costUsd?: number;
 }
 
+/** What a reviewer had of the writer's material (lib/ai/access.ts): what
+ *  the app sent, and the first and last words of the document the reviewer
+ *  reported back, checked against it. */
+export interface ReviewAccess {
+  /** Words in the document, and how many were left out of its middle. */
+  words: number;
+  omittedWords: number;
+  /** The document's own first and last three words. */
+  first: string;
+  last: string;
+  /** What the reviewer said they were (missing when it didn't say). */
+  saidFirst?: string;
+  saidLast?: string;
+  firstOk: boolean;
+  lastOk: boolean;
+  /** Sources it had only part of, or none of the text of. */
+  sources: { n: number; title: string; limit: string }[];
+}
+
 /** A review of the document against its goal (the Review button), shown
  *  in the bar under the goal. It is the reviewer's, not the guide's: the
  *  guide reads it as something the writer shared, at the point in the
@@ -123,6 +142,24 @@ export interface Review {
   /** Whether the reviewer was given the attached sources (missing on
    *  reviews from before it could be left out: they were). */
   withSources?: boolean;
+  /** How much of the document and sources it had (missing on reviews from
+   *  before this was checked). */
+  access?: ReviewAccess;
+  /** The version holding the text it read (lib/versions.ts). */
+  versionId?: string;
+  /** The writer's conversations with the reviewer about its points, by
+   *  the point's position in the list (ReviewThread.tsx). */
+  threads?: Record<string, ChatMessage[]>;
+}
+
+/** The document's text as it stood at a moment worth going back to, for
+ *  Compare (lib/versions.ts): when it was opened, before a review, before
+ *  a fresh burst of writing, or when the writer saved one. */
+export interface Version {
+  id: string;
+  ts: number;
+  content: string;
+  why: "opened" | "reviewed" | "auto" | "saved";
 }
 
 /** The review point the writer is working on (Work on this). */
@@ -148,6 +185,8 @@ export interface NudgeDoc {
   reviewSources: boolean;
   sources: Source[];
   costUsd: number;
+  /** Oldest first; the first is the original (lib/versions.ts). */
+  versions: Version[];
 }
 
 export interface DocSummary {

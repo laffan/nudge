@@ -2,8 +2,9 @@
 // the document is for, and the PDFs that bear on it. Once begun, the goal
 // stays at the head (it can be edited), with the review bar attached under
 // it once the document has been reviewed (ReviewBar.tsx) and the sources
-// under that; the conversation runs below, and the composer is at the
-// foot, over what the document has cost with each service.
+// under that (they fold to a line); the conversation runs below, and the
+// composer is at the foot, over what the document has cost with each
+// service. The column itself folds away to a rail (App.tsx).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { beginConversation, retryLast, sendMessage, stopReply } from "../../lib/ai/chat";
 import { formatUsd, modelLabel } from "../../lib/ai/models";
@@ -11,8 +12,8 @@ import { documentCosts } from "../../lib/ai/usage";
 import { updateCurrent } from "../../lib/documents";
 import { providerLabel, choiceFor, readyFor } from "../../lib/settings";
 import { useApp, usePrefs } from "../../lib/store";
-import type { NudgeDoc, Provider } from "../../lib/types";
-import { RetryIcon, SendIcon, StopIcon } from "../Icons";
+import type { NudgeDoc, Provider, Source } from "../../lib/types";
+import { ChevronIcon, RetryIcon, SendIcon, SidebarIcon, Spinner, StopIcon } from "../Icons";
 import { MessageBubble, StreamingBubble } from "./MessageBubble";
 import { ReviewBar } from "./ReviewBar";
 import { AttachMenu, DropZone, SourceChip } from "./Sources";
@@ -182,6 +183,34 @@ function CostFoot({ doc, chat }: { doc: NudgeDoc; chat: Provider | null }) {
   );
 }
 
+/** The sources under the review bar: their chips, folding to a single
+ *  line that names how many there are. */
+function SourceList({ sources }: { sources: Source[] }) {
+  const open = usePrefs((s) => s.sourcesOpen);
+  const set = usePrefs((s) => s.set);
+  if (sources.length === 0) return null;
+  const reading = sources.some((s) => s.status === "reading");
+  return (
+    <div className={`sources${open ? " open" : ""}`}>
+      <button className="sources-toggle" aria-expanded={open} title={open ? "Fold the sources" : "Show the sources"} onClick={() => set("sourcesOpen", !open)}>
+        <span className={`chev${open ? " open" : ""}`}>
+          <ChevronIcon size={13} />
+        </span>
+        <span className="sources-label">Sources</span>
+        <span className="sources-count">{sources.length}</span>
+        {!open && reading && <Spinner size={11} />}
+      </button>
+      {open && (
+        <div className="source-strip">
+          {sources.map((s, i) => (
+            <SourceChip key={s.id} source={s} n={i + 1} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Words selected inside one of the writer's messages, and which message:
  *  its Add button then adds just those ("Add selection to document"). */
 function useMessageSelection(): { id: string; text: string } | null {
@@ -215,6 +244,7 @@ export function ChatPanel() {
   const insert = useApp((s) => s.insertIntoDocument);
   const chatUse = useApp((s) => (s.settings ? choiceFor(s.settings, "chat").provider : null));
   const fontSize = usePrefs((s) => s.chatFontSize);
+  const setPref = usePrefs((s) => s.set);
   const selected = useMessageSelection();
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -240,13 +270,14 @@ export function ChatPanel() {
   return (
     <section className="chat" style={style}>
       <header className="chat-head">
-        <GoalCard doc={doc} />
-        <ReviewBar key={doc.id} doc={doc} sources={sources} />
-        <div className="source-strip">
-          {sources.map((s, i) => (
-            <SourceChip key={s.id} source={s} n={i + 1} />
-          ))}
+        <div className="chat-head-top">
+          <GoalCard doc={doc} />
+          <button className="icon-btn chat-fold" title="Hide the conversation (⌘⇧K)" onClick={() => setPref("chatOpen", false)}>
+            <SidebarIcon size={16} />
+          </button>
         </div>
+        <ReviewBar key={doc.id} doc={doc} sources={sources} />
+        <SourceList sources={sources} />
       </header>
       <div
         className="chat-scroll"

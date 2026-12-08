@@ -31,7 +31,8 @@ These are the same rules as Hush and Zotero Helper:
 
 ```
 src/
-  App.tsx            the window: list | [viewer] | conversation | document; app shortcuts
+  App.tsx            the window: list | [viewer] | conversation | document; app
+                     shortcuts; the conversation folded to a rail (ChatRail)
   main.tsx
   components/
     Sidebar.tsx      the document list (Hush's files panel): each row the
@@ -39,13 +40,20 @@ src/
                      list closed, App.tsx shows a narrow rail (toggle, New,
                      Settings) in its place
     chat/ChatPanel   goal screen (name, goal, sources), goal card, review bar,
+                     the sources (folding to a line, `SourceList`),
                      conversation, composer, and under it what the document has
                      cost by service. The name and the goal are separate;
                      documents that earlier versions named after their goal show
                      as Untitled (`shownTitle` in lib/documents.ts)
     chat/ReviewBar   the review bar under the goal: the latest review, its
-                     points (Work on this, Item complete, Stop working), the
-                     earlier reviews with their times
+                     points (Work on this, Item complete, Stop working,
+                     Discuss), the Limited view notice, the earlier reviews
+                     with their times
+    chat/ReviewThread
+                     a conversation with the reviewer about one point, with
+                     the menu that picks the model for the next message
+    compare/         CompareButton (its menu: clipboard, original, version)
+                     and CompareDialog (the side-by-side window)
     chat/MessageBubble
                      a message: yours draggable (grip, or a selection inside it) and
                      "Add to document" ("Add selection to document" while words
@@ -59,8 +67,8 @@ src/
                      dragged (`user-select: none` in chat.css)
     chat/Sources     source chips, the attach menu, the goal screen's drop zone
     ReviewButton     Review, with its menu (include the attached PDFs or not)
-    DocumentPane     the editor's column: title, word count, copy / export, and
-                     Review last; Suggest placement's requests and document
+    DocumentPane     the editor's column: title, word count, copy, Compare,
+                     export, and Review last; Suggest placement's requests and document
                      references carried out
     PdfViewer        the source viewer: lazy pages, text layer, Zotero highlights,
                      a citation's passage found and marked
@@ -85,7 +93,10 @@ src/
                      where those files touched them.
   lib/
     types.ts         shared shapes: a document is goal + messages + reviews +
-                     content + sources, and the review point being worked on
+                     content + sources + versions, and the review point being
+                     worked on
+    versions.ts      the document's kept versions, for Compare: when each is
+                     kept, and pruning
     store.ts         useApp (what's open and happening), usePrefs (this device, persisted)
     tauri.ts         invoke / invokeStreaming: Tauri inside the app,
                      browserBackend.ts in a plain browser
@@ -94,6 +105,11 @@ src/
                      model (`choiceFor`, with settings from before uses read in);
                      is a use ready (`readyFor`)?
     sources.ts       attach PDFs and Zotero works; their text, page by page
+    diff/            version-diff's engine and view code (github.com/laffan/
+                     verison-diff), ported unchanged: segment, lcs, align,
+                     tokens, worddiff (the sentence diff), render, scroll-map,
+                     scroll-sync (the two panes kept in step). Only render's
+                     empty-side text and an import path differ
     zotero.ts        Zotero items → titles, creators, annotations, notes
     pdf/             pdfjs.ts (loader, assets), text.ts (extraction with page markers),
                      pdfQuote.ts + pdfHighlight.ts (Zotero Helper's quote finder,
@@ -102,6 +118,11 @@ src/
                      request), retrieval.ts (BM25 passages for the on-device model),
                      chat.ts (turns and reviews, streaming, offline fallback),
                      reviews.ts (a review's points and titles, its time),
+                     reviewThread.ts (talking with the reviewer about a
+                     point), access.ts (what the reviewer had of the document:
+                     the seen line, its check, the outline of headings),
+                     choices.ts (the services and models a use can take, for
+                     Settings and the thread's menu),
                      usage.ts (the usage log, by model and by day; a document's
                      cost by service), citations.ts (Zotero Helper's parser,
                      and references to the document), models.ts (online
@@ -170,6 +191,71 @@ leave the choosing of points to the writer. Documents from before reviews had a 
 of their own have their review messages moved there when opened (`migrate` in
 lib/documents.ts).
 
+## What the reviewer had
+
+`lib/ai/access.ts`. The app knows what it sends a reviewer, but not what the model
+read, so the reviewer opens its reply with a line the writer never sees
+(`REVIEW_ACCESS` in prompts.ts):
+
+    <<seen first="w1 w2 w3" last="w1 w2 w3">>
+
+`takeSeen` takes it out of the review (`streamingVisible` hides it while it
+streams), and `checkAccess` compares it with the document's own first and last
+three words (two of three in place will do; the last words are compared from the
+end). With that, `Review.access` records what the app sent: the document's words
+and how many were left out of its middle (`documentCut` in context.ts keeps the
+first 30% and the end of the 60,000 characters a review sends online), and the
+sources the reviewer had only part of (cut at their cap, with the last page sent;
+no text in the PDF; or, on the device, passages only). `summarizeAccess` turns that
+into the foot's "Read all N words" or the **Limited view** notice atop the review.
+Reviews from before this have no `access` and show neither.
+
+A review's document also goes with an outline of its Markdown headings and each
+section's length (`outlineOf`, when there are two or more), so a reviewer sent only
+the start and end can still name the chapters, and one sent everything can find
+them.
+
+## Talking with the reviewer
+
+`lib/ai/reviewThread.ts` and `components/chat/ReviewThread.tsx`. Discuss on a point
+opens a thread under it; the point being worked on shows its thread too. A thread is
+kept in `Review.threads[item]` (`ChatMessage`s, by the point's position, like
+`done`). A request (`buildPointChat` in context.ts) is the reviewer's own context
+(`REVIEW_DISCUSS` in place of `REVIEWER`, the same goal and sources, per the
+review's `withSources`), then the review as the reviewer's reply to the draft it read
+(the version kept just before the review, `Review.versionId`), then the thread, the
+first message naming the point. When the document has changed since, the latest
+message carries it as it now stands. On the device only the latest copy goes.
+
+The model is the latest reply's in the thread, else the review's, else the Review
+use's (`defaultChoice`); the menu (`choices.ts`, shared with Settings → AI → Uses)
+changes it for the next message, and Ask again sends the last message to whichever is
+chosen. It streams through `exchange` in chat.ts like a turn or a review
+(`Streaming.kind` "thread", with its review and point), logs as Review, and its cost
+counts toward the document's Review cost (`documentCosts`). The guide doesn't see
+these threads.
+
+## Compare
+
+`components/compare/` with `lib/diff/` (version-diff, ported) and `lib/versions.ts`.
+
+- **Versions.** `NudgeDoc.versions`, oldest first, each the whole text with when and
+  why. One is kept when the document opens (`openDocument`, without touching
+  `updatedMs`), just before a review (`reviewDocument`), before an edit once the
+  latest is 30 minutes old (`beforeEdit`, in DocumentPane's change handler, so it
+  holds the text before the new burst), and by Save version. Never a copy of the
+  latest, never empty; a new document's first version waits for one of the first
+  three. The first is the original and is never pruned; of the rest the newest 40
+  are kept, fewer if they pass 3 million characters together, as they're saved in
+  the document's own file.
+- **The window.** Left is the other text (`useApp.compare`: the clipboard, or a
+  version by id; its menu switches), right is the document now. The clipboard is read
+  with `navigator.clipboard.readText`; where that's refused or empty, a paste box
+  takes its place. The diff code is plain DOM, so `renderSide` renders into the panes
+  and `createScrollSync` keeps them in step, anchored on aligned sentences; hover
+  lights a sentence's counterpart (`linkedSentences`). Its colours are tokens of
+  their own in `styles/compare.css`.
+
 ## The review bar
 
 `components/chat/ReviewBar.tsx`, attached under the goal.
@@ -189,6 +275,10 @@ lib/documents.ts).
   `working` and return the bar to the whole review. The fold states are the
   component's own; a document opens with the review folded, and a new review opens
   it.
+- **Room.** The chat head is a flex column that gives up height from the review's
+  body alone (`.chat-head`, `.review-bar` in chat.css). The body scrolls, and Item
+  complete and Stop working sit outside it, so a long point in a narrow or short
+  window can't push them out of sight. A body with a thread open may grow to 62vh.
 - **Earlier reviews.** Only the latest is worked from. A new review clears `working`.
   The earlier ones are listed with their times (`reviewWhen`: "Today, 2:14 pm") and
   open to be read, with their completed points marked.
@@ -320,7 +410,7 @@ The app's data folder holds:
 
 - `settings.json`
 - `usage.json` (the newest 5,000 AI requests: when, service, model, tokens, cost)
-- `documents/<id>.json` (one document, whole)
+- `documents/<id>.json` (one document, whole, with its kept versions)
 - `documents/index.json` (the list; rebuilt if missing)
 - `sources/<id>.pdf` and `sources/<id>.text.json` (pages of text)
 - `models/*.gguf`
@@ -329,8 +419,8 @@ Ids and model file names are checked before they become paths. Writes of a docum
 go through a temp file and a rename. Saves are coalesced, about 0.7 seconds after the
 last change, and flushed when another document opens or the app is put away.
 
-Device preferences (column widths, the look, the modes, spelling, the chat's text
-size, rebound shortcuts, custom model URLs, Test's model lists) live in localStorage
+Device preferences (column widths, the conversation and the sources folded or not,
+the look, the modes, spelling, the chat's text size, rebound shortcuts, custom model URLs, Test's model lists) live in localStorage
 (`nudge-prefs`, `nudge-custom-models`, `nudge-ai-models.<service>`).
 
 ## Browser preview
@@ -339,7 +429,9 @@ size, rebound shortcuts, custom model URLs, Test's model lists) live in localSto
 keeps documents and settings in localStorage and PDFs in memory, and its guide is
 scripted. With a source attached, the scripted guide cites a real sentence of it, so
 citations and the viewer can be exercised. The scripted review quotes the draft's
-own words as document references. Replies report the model asked for, so the cost
+own words as document references, and opens with the seen line, so the access
+check can be exercised. Replies about a review's point come from a short script and
+name the model asked for. Replies report the model asked for, so the cost
 estimates show. Zotero, model lists and downloads say they need the app.
 
 ## iOS linking
@@ -382,8 +474,8 @@ builds.
   (`GCKeyboard.coalescedKeyboard`; GameController is loaded with `dlopen`, as the
   generated project doesn't link it), never over a presented view controller, and
   never when a view inside the web view already holds the role.
-- **Panel toggles fire once per press.** ⌘\ and ⌘⇧\ are the shortcuts whose second
-  firing undoes the first. A repeat, or the same toggle again within 90 ms, is let
+- **Panel toggles fire once per press.** ⌘\, ⌘⇧\ and ⌘⇧K are the shortcuts whose
+  second firing undoes the first. A repeat, or the same toggle again within 90 ms, is let
   go of (`App.tsx`, after Hush's `installPanelToggleGuard`).
 - **Nothing of the app's own starts in the top strip.** iPadOS 26 uses the window's
   top ~30 pt to drag, shrink or un-fullscreen the window, and to show the window

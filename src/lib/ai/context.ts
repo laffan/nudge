@@ -9,11 +9,12 @@
 // shared out: instructions and goal first, then the writer's annotations,
 // the document, the passages retrieved for this turn, and as much of the
 // conversation as is left, newest first.
-import type { NudgeDoc, Source, ZoteroAnnotation } from "../types";
+import type { NudgeDoc, Review, Source, ZoteroAnnotation } from "../types";
 import { sourcePages } from "../sources";
 import { markedText } from "../pdf/text";
-import { CITATIONS, DOC_REFS, GUIDE, REVIEW_SHARED, REVIEWER, SOURCES_LEFT_OUT, workingOnBlock } from "./prompts";
-import { workingPoint } from "./reviews";
+import { cutSourceNote, outlineOf, sentDocument, type Sent } from "./access";
+import { CITATIONS, DOC_REFS, GUIDE, REVIEW_ACCESS, REVIEW_DISCUSS, REVIEW_SHARED, REVIEWER, SOURCES_LEFT_OUT, workingOnBlock } from "./prompts";
+import { parseReview, workingPoint } from "./reviews";
 import { retrieve } from "./retrieval";
 
 /** Rough characters per token for English prose. */
@@ -22,6 +23,8 @@ const CPT = 3.6;
 export interface Built {
   system: string;
   messages: { role: "user" | "assistant"; content: string }[];
+  /** For a review: what of the document and sources went with it. */
+  sent?: Sent;
 }
 
 function annotationLines(list: ZoteroAnnotation[], maxChars: number): string {
@@ -58,16 +61,24 @@ function sourceHead(s: Source, n: number, annotationChars: number): string {
   return bits.join("\n");
 }
 
-/** The document as the guide sees it, cut to `maxChars` (keeping its
- *  start and its end, where the writer is working). */
-function documentBlock(content: string, maxChars: number): string {
+/** The document cut to `maxChars`, keeping its start and its end (where
+ *  the writer is working), and what was left out of the middle. */
+function documentCut(content: string, maxChars: number): { block: string; omitted: string } {
   let text = content.trim();
+  let omitted = "";
   if (!text) text = "(Nothing written yet.)";
   else if (text.length > maxChars) {
     const head = Math.floor(maxChars * 0.3);
-    text = `${text.slice(0, head)}\n\n[… middle of the document omitted …]\n\n${text.slice(text.length - (maxChars - head))}`;
+    const tail = text.length - (maxChars - head);
+    omitted = text.slice(head, tail);
+    text = `${text.slice(0, head)}\n\n[… middle of the document omitted …]\n\n${text.slice(tail)}`;
   }
-  return `<document>\n${text}\n</document>`;
+  return { block: `<document>\n${text}\n</document>`, omitted };
+}
+
+/** The document as the guide sees it, cut to `maxChars`. */
+function documentBlock(content: string, maxChars: number): string {
+  return documentCut(content, maxChars).block;
 }
 
 function withContext(message: string, context: string): string {
@@ -93,13 +104,29 @@ function turnContext(doc: NudgeDoc, docBlock: string): string {
   return w ? `${docBlock}\n\n${workingOnBlock(w.point.text)}` : docBlock;
 }
 
-/** A review of the document against the goal. Online, the sources go in
- *  whole; on the device, the passages that bear on the document. Without
- *  `withSources` (the Review button's menu), none of them. */
-export async function buildReview(doc: NudgeDoc, local: { nCtx: number; replyTokens: number } | null, withSources: boolean): Promise<Built> {
+interface ReviewHead {
+  system: string;
+  docChars: number;
+  passageBlock: string;
+  sources: Sent["sources"];
+}
+
+/** What a reviewer is told, for a review ("review") or for talking about
+ *  one of its points ("discuss"). Online, the sources go in whole (to
+ *  their caps); on the device, the passages that bear on the document.
+ *  Without `withSources` (the Review button's menu), none of them. Notes
+ *  which sources the reviewer has only part of (lib/ai/access.ts). */
+async function reviewHead(
+  doc: NudgeDoc,
+  local: { nCtx: number; replyTokens: number } | null,
+  withSources: boolean,
+  role: "review" | "discuss",
+): Promise<ReviewHead> {
   const ready = withSources ? doc.sources.filter((s) => s.status === "ready") : [];
   const anyText = ready.some((s) => s.hasFile && (s.chars ?? 0) > 0);
   const parts: string[] = [];
+  const limits: Sent["sources"] = [];
+  const noteLimit = (s: Source, limit: string) => limits.push({ n: doc.sources.indexOf(s) + 1, title: s.title, limit });
   let docChars = 60_000;
   let passageBlock = "";
   if (!local) {
@@ -109,6 +136,8 @@ export async function buildReview(doc: NudgeDoc, local: { nCtx: number; replyTok
       if (s.hasFile) {
         const { text, truncated } = markedText(await sourcePages(s.id), Math.min(150_000, budget));
         body = text ? `\n\n${text}${truncated ? "\n\n[… the rest of this source is not included …]" : ""}` : "";
+        if (!text) noteLimit(s, "no text could be read from its PDF");
+        else if (truncated) noteLimit(s, cutSourceNote(text, s.pageCount));
       }
       parts.push(sourceHead(s, doc.sources.indexOf(s) + 1, 20_000) + body);
     }
@@ -123,9 +152,11 @@ export async function buildReview(doc: NudgeDoc, local: { nCtx: number; replyTok
         passages.map((p) => `Source ${p.sourceIndex}, [[page ${p.page}]]\n${p.text}`).join("\n\n") +
         "\n</passages>";
     }
+    for (const s of ready) if (s.hasFile) noteLimit(s, "the on-device reviewer had passages from it, not the whole text");
   }
   const system = [
-    REVIEWER,
+    role === "review" ? REVIEWER : REVIEW_DISCUSS,
+    role === "review" ? REVIEW_ACCESS : "",
     DOC_REFS,
     anyText ? CITATIONS : "",
     `# The writer's goal\n\n${doc.goal.trim() || "(not stated)"}`,
@@ -137,10 +168,57 @@ export async function buildReview(doc: NudgeDoc, local: { nCtx: number; replyTok
   ]
     .filter(Boolean)
     .join("\n\n");
+  return { system, docChars, passageBlock, sources: limits };
+}
+
+/** The document as a reviewer reads it: cut to fit, with an outline of
+ *  its headings when it has them, and a record of what was sent. */
+function reviewedDocument(content: string, maxChars: number): { block: string; sent: Omit<Sent, "sources"> } {
+  const { block, omitted } = documentCut(content, maxChars);
+  const outline = outlineOf(content);
+  return { block: outline ? `${block}\n\n${outline}` : block, sent: sentDocument(content, omitted) };
+}
+
+/** A review of the document against the goal. */
+export async function buildReview(doc: NudgeDoc, local: { nCtx: number; replyTokens: number } | null, withSources: boolean): Promise<Built> {
+  const head = await reviewHead(doc, local, withSources, "review");
+  const { block, sent } = reviewedDocument(doc.content, head.docChars);
   return {
-    system,
-    messages: [{ role: "user", content: `${documentBlock(doc.content, docChars)}${passageBlock}\n\nReview this draft against the goal.` }],
+    system: head.system,
+    messages: [{ role: "user", content: `${block}${head.passageBlock}\n\nReview this draft against the goal.` }],
+    sent: { ...sent, sources: head.sources },
   };
+}
+
+/** The writer talking with the reviewer about point `item` of `review`:
+ *  the review as the reviewer's own reply to the draft it read, then the
+ *  conversation about the point. The document as it now stands rides on
+ *  the latest message when it has changed since. */
+export async function buildPointChat(
+  doc: NudgeDoc,
+  review: Review,
+  item: number,
+  local: { nCtx: number; replyTokens: number } | null,
+): Promise<Built> {
+  const head = await reviewHead(doc, local, review.withSources !== false && doc.sources.length > 0, "discuss");
+  const reviewed = doc.versions.find((v) => v.id === review.versionId)?.content ?? doc.content;
+  const changed = reviewed !== doc.content;
+  // On the device there is room for one copy of the document: the latest.
+  const first = local && changed ? "(The draft as it was then is left out here; it is given as it now stands below.)" : reviewedDocument(reviewed, head.docChars).block;
+  const point = parseReview(review.content).points[item];
+  const thread = review.threads?.[String(item)] ?? [];
+  const messages: Built["messages"] = [
+    { role: "user", content: `${first}${head.passageBlock}\n\nReview this draft against the goal.` },
+    { role: "assistant", content: review.content },
+    ...thread.map((m) => ({ role: m.role, content: m.content })),
+  ];
+  const opening = messages[2];
+  if (opening?.role === "user" && point) opening.content = `About point ${point.n} of your review (“${point.title}”):\n\n${opening.content}`;
+  const last = messages[messages.length - 1];
+  if (changed && last.role === "user" && messages.length > 2) {
+    last.content = withContext(last.content, `My document as it now stands:\n${documentBlock(doc.content, head.docChars)}`);
+  }
+  return { system: head.system, messages };
 }
 
 /** For Anthropic and OpenAI: whole sources, cached between turns. */

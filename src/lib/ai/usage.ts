@@ -105,7 +105,11 @@ export function documentCosts(doc: NudgeDoc): ServiceCost[] {
     out.set(provider, line);
   };
   for (const m of doc.messages) if (m.role === "assistant") add(m.provider, m.model, "chat", m.costUsd);
-  for (const r of doc.reviews) add(r.provider, r.model, "review", r.costUsd);
+  for (const r of doc.reviews) {
+    add(r.provider, r.model, "review", r.costUsd);
+    // Its conversations with the writer, point by point, count as Review.
+    for (const t of Object.values(r.threads ?? {})) for (const m of t) if (m.role === "assistant") add(m.provider, m.model, "review", m.costUsd);
+  }
   return [...out.values()];
 }
 

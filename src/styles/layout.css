@@ -24,6 +24,10 @@
 
 .rail { flex: none; width: 46px; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0 8px; background: var(--bg-sidebar); border-right: 1px solid var(--border); }
 .rail-gap { flex: 1; }
+/* The conversation folded away (App.tsx's ChatRail), between the viewer and
+   the document. */
+.chat-rail { background: var(--bg-chat); border-right: 1px solid var(--border); }
+.chat-rail-busy { display: inline-flex; margin-top: 6px; color: var(--muted); }
 .ipados .rail { padding-top: calc(var(--ipad-top) - 4px); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
 
 .welcome { margin: auto; max-width: 440px; text-align: center; padding: 24px; }

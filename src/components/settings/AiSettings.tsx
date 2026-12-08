@@ -6,28 +6,13 @@
 // change here applies as it's made.
 import { useEffect, useState } from "react";
 import { localLabel } from "../../lib/ai/localModels";
-import { ONLINE_MODELS, formatUsd, modelLabel } from "../../lib/ai/models";
+import { LIST_KEY, installedLocal, listedModels, modelsFor, servicesFor, type Listed, type Online } from "../../lib/ai/choices";
+import { formatUsd, modelLabel } from "../../lib/ai/models";
 import { loadUsage, resetUsage, usageByDay, usageByModel, type UsageEvent } from "../../lib/ai/usage";
 import { choiceFor, patchSettings, providerLabel } from "../../lib/settings";
 import { useApp } from "../../lib/store";
 import { invoke } from "../../lib/tauri";
 import type { KeyStatus, Provider, UseId } from "../../lib/types";
-
-type Online = Exclude<Provider, "local">;
-interface Listed {
-  id: string;
-  label: string;
-}
-
-const LIST_KEY = (p: Online) => `nudge-ai-models.${p}`;
-
-function listedModels(p: Online): Listed[] {
-  try {
-    return JSON.parse(localStorage.getItem(LIST_KEY(p)) ?? "[]") as Listed[];
-  } catch {
-    return [];
-  }
-}
 
 const USES: { id: UseId; label: string; note: string }[] = [
   { id: "chat", label: "Chat", note: "The guide's side of the conversation." },
@@ -118,20 +103,11 @@ function UseRow({ id, label, note, installed }: { id: UseId; label: string; note
   const keys = useApp((s) => s.keys);
   if (!settings) return null;
   const choice = choiceFor(settings, id);
-  const services: Provider[] = [
-    ...(installed.length ? (["local"] as Provider[]) : []),
-    ...(keys.anthropic ? (["anthropic"] as Provider[]) : []),
-    ...(keys.openai ? (["openai"] as Provider[]) : []),
-  ];
-  const modelsFor = (p: Provider): Listed[] => {
-    if (p === "local") return installed.map((f) => ({ id: f, label: localLabel(f) }));
-    const listed = listedModels(p);
-    return listed.length ? listed : ONLINE_MODELS.filter((m) => m.provider === p).map((m) => ({ id: m.id, label: m.label }));
-  };
+  const services = servicesFor(keys, installed);
   const set = (provider: Provider, model: string) =>
     void patchSettings({ uses: { ...settings.uses, [id]: { provider, model } } });
   const current = services.includes(choice.provider) ? choice.provider : null;
-  const models = current ? modelsFor(current) : [];
+  const models = current ? modelsFor(current, installed) : [];
   const model = choice.model || (current === "local" ? settings.localModel : "");
 
   return (
@@ -147,7 +123,7 @@ function UseRow({ id, label, note, installed }: { id: UseId; label: string; note
           value={current ?? ""}
           onChange={(e) => {
             const p = e.target.value as Provider;
-            set(p, modelsFor(p)[0]?.id ?? "");
+            set(p, modelsFor(p, installed)[0]?.id ?? "");
           }}
         >
           {!services.length && <option value="">Connect a service above</option>}
@@ -291,9 +267,7 @@ export function AiSettings() {
   const [, rerender] = useState(0);
   const [installed, setInstalled] = useState<string[]>([]);
   useEffect(() => {
-    invoke<{ installed: { file: string }[] }>("local_status", { files: [] })
-      .then((st) => setInstalled(st.installed.map((m) => m.file)))
-      .catch(() => setInstalled([]));
+    void installedLocal().then(setInstalled);
   }, []);
   if (!settings) return null;
   return (
