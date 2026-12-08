@@ -1,12 +1,18 @@
-// Hush's two writing modes, for the document column.
+// Focus mode, one of Hush's two writing modes (typewriter mode, the other,
+// is typewriter.ts): it dims everything but the sentence the caret is in,
+// with sentence boundaries from Hush's sentence-core, so ⌘L and the dimming
+// agree on what a sentence is.
 //
-// Focus mode dims everything but the sentence the caret is in (sentence
-// boundaries from Hush's sentence-core, so ⌘L and the dimming agree on
-// what a sentence is). Typewriter mode keeps the caret's line at the
-// middle of the column, the text scrolling past it.
+// On iPad, words selected by hand (hand-selection.ts) leave the dimming as
+// it was until you type, move with the keys or tap: lighting a sentence
+// redraws its text, and CodeMirror then sets the selection again, which
+// can send the menu iPadOS shows beside the words astray.
 import { RangeSetBuilder, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { findSentenceEnd, findSentenceStart, offsetToPos, posToOffset } from "./sentence-core.js";
+import { byHand, handClock } from "./hand-selection";
+
+const ipad = () => document.documentElement.classList.contains("ipados");
 
 const dim = Decoration.mark({ class: "cm-unfocused" });
 
@@ -35,23 +41,13 @@ export const focusMode: Extension = [
         this.decorations = focusDecorations(view);
       }
       update(u: ViewUpdate) {
-        if (u.docChanged || u.selectionSet) this.decorations = focusDecorations(u.view);
+        if (!(u.docChanged || u.selectionSet)) return;
+        if (ipad() && !u.state.selection.main.empty && byHand(u)) return;
+        this.decorations = focusDecorations(u.view);
       }
     },
     { decorations: (p) => p.decorations },
   ),
   EditorView.editorAttributes.of({ class: "cm-focus-mode" }),
-];
-
-export const typewriterMode: Extension = [
-  EditorView.editorAttributes.of({ class: "cm-typewriter" }),
-  EditorView.updateListener.of((u) => {
-    if (!(u.selectionSet || u.docChanged) || !u.view.hasFocus) return;
-    const head = u.state.selection.main.head;
-    // Not inside the update cycle: scroll on the next frame.
-    requestAnimationFrame(() => {
-      if (u.view.state.selection.main.head !== head) return;
-      u.view.dispatch({ effects: EditorView.scrollIntoView(head, { y: "center" }) });
-    });
-  }),
+  handClock,
 ];

@@ -16,10 +16,15 @@ export interface UseChoice {
   model: string;
 }
 
+export type ZoteroOpenIn = "column" | "zoteroHelper";
+
 export interface Settings {
   zoteroApiKey: string;
   zoteroLibraryId: string;
   zoteroLibraryType: "user" | "group";
+  /** Where a source from Zotero opens (its chip, a citation of it): the
+   *  source viewer column, or the Zotero Helper app (lib/zoteroHelper.ts). */
+  zoteroOpenIn: ZoteroOpenIn;
   uses: Partial<Record<UseId, UseChoice>>;
   /** Before uses: the one provider and its models. Read to fill `uses` in
    *  for settings saved then (lib/settings.ts `choiceFor`). */
@@ -67,9 +72,22 @@ export interface ZoteroAnnotation {
   sortIndex: string;
 }
 
+/** A folder attached as a source (lib/folders.ts): its files are listed
+ *  for the guide, and read only when the writer's request points to them. */
+export interface FolderInfo {
+  /** Where it is on this computer; empty for a folder held only in this
+   *  browser session (the stand-in backend). */
+  path: string;
+  /** Files in it when last listed. */
+  files: number;
+  /** The files the guide has opened, by path within the folder: their
+   *  text goes with every request until the writer puts them away. */
+  loaded: string[];
+}
+
 export interface Source {
   id: string;
-  kind: "pdf" | "zotero";
+  kind: "pdf" | "zotero" | "folder";
   title: string;
   authors?: string;
   year?: string;
@@ -84,6 +102,7 @@ export interface Source {
   annotations?: ZoteroAnnotation[];
   /** The Zotero item's notes, as plain text. */
   notes?: string[];
+  folder?: FolderInfo;
   addedMs: number;
   status: "reading" | "ready" | "error";
   error?: string;
@@ -139,6 +158,9 @@ export interface Review {
   /** Its points the writer has marked complete, by position in its list
    *  (lib/ai/reviews.ts). */
   done: number[];
+  /** Its points the writer has chosen to ignore (folded in the list, with
+   *  Revisit), by position. Missing on reviews from before Ignore. */
+  ignored?: number[];
   /** Whether the reviewer was given the attached sources (missing on
    *  reviews from before it could be left out: they were). */
   withSources?: boolean;
@@ -168,6 +190,21 @@ export interface Working {
   item: number;
 }
 
+/** A conversation put aside when the goal changed (Save & reset chat),
+ *  with the goal it was for; the writer can go back to it. */
+export interface ChatSnapshot {
+  id: string;
+  /** Written by the model from how the goal changed, until renamed. */
+  name: string;
+  /** Still being named. */
+  naming?: boolean;
+  ts: number;
+  goal: string;
+  messages: ChatMessage[];
+  reviews: Review[];
+  working: Working | null;
+}
+
 export interface NudgeDoc {
   id: string;
   title: string;
@@ -183,10 +220,17 @@ export interface NudgeDoc {
   working: Working | null;
   /** Review with the attached sources (the Review button's menu). */
   reviewSources: boolean;
+  /** Where this document's conversation goes, when the writer has moved it
+   *  with Use Local / Use APIs under the composer; otherwise Settings →
+   *  AI → Chat decides (lib/settings.ts `chatChoice`). */
+  chatService?: "local" | "online";
   sources: Source[];
   costUsd: number;
   /** Oldest first; the first is the original (lib/versions.ts). */
   versions: Version[];
+  /** Earlier conversations, newest first (missing on documents from
+   *  before Save & reset chat). */
+  snapshots?: ChatSnapshot[];
 }
 
 export interface DocSummary {

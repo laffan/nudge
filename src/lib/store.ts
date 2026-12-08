@@ -6,6 +6,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { DocSummary, KeyStatus, NudgeDoc, Settings, ViewerTarget } from "./types";
+import type { CaretAnimation, CaretShape } from "../editor/caret";
 
 export interface Streaming {
   docId: string;
@@ -59,6 +60,10 @@ interface AppState {
   docFocusRequest: { text: string; nonce: number } | null;
   /** The Compare window: closed when null. */
   compare: CompareBase | null;
+  /** The guide's replies hidden, leaving the writer's own messages (the
+   *  history marks' toggle). The toggle, the writer's next message, or
+   *  opening another document shows them again. */
+  repliesHidden: boolean;
 
   setSettings: (s: Settings) => void;
   setKeys: (k: KeyStatus) => void;
@@ -78,6 +83,7 @@ interface AppState {
   suggestPlacement: (text: string, mode: PlacementRequest["mode"]) => void;
   showInDocument: (text: string) => void;
   setCompare: (c: CompareBase | null) => void;
+  setRepliesHidden: (b: boolean) => void;
 }
 
 let toastId = 0;
@@ -97,11 +103,12 @@ export const useApp = create<AppState>((set, get) => ({
   placementRequest: null,
   docFocusRequest: null,
   compare: null,
+  repliesHidden: false,
 
   setSettings: (settings) => set({ settings }),
   setKeys: (keys) => set({ keys }),
   setDocs: (docs) => set({ docs }),
-  setCurrent: (current) => set({ current }),
+  setCurrent: (current) => set((s) => ({ current, repliesHidden: current && current.id === s.current?.id ? s.repliesHidden : false })),
   patchCurrent: (fn) => {
     const cur = get().current;
     if (cur) set({ current: fn(cur) });
@@ -124,6 +131,7 @@ export const useApp = create<AppState>((set, get) => ({
   suggestPlacement: (text, mode) => set({ placementRequest: { text, mode, nonce: Date.now() + Math.random() } }),
   showInDocument: (text) => set({ docFocusRequest: { text, nonce: Date.now() + Math.random() } }),
   setCompare: (compare) => set({ compare }),
+  setRepliesHidden: (repliesHidden) => set({ repliesHidden }),
 }));
 
 export type Theme = "system" | "light" | "dark";
@@ -144,12 +152,22 @@ export interface Prefs {
   editorFont: string;
   /** Widest the document's text column grows, in px. */
   columnWidth: number;
+  /** The caret (Settings → Appearance; editor/caret.ts). The colour is a
+   *  preset's name or a #hex. */
+  caretShape: CaretShape;
+  caretColor: string;
+  caretAnimation: CaretAnimation;
   focusMode: boolean;
   typewriter: boolean;
+  /** Where typewriter mode's line sits, as a fraction of the document
+   *  column's height (dragged; editor/typewriter.ts). */
+  typewriterPosition: number;
   showWordCount: boolean;
   spellcheck: boolean;
   /** Text size of the conversation, in px. */
   chatFontSize: number;
+  /** Height of the composer's writing area, in px (its top edge, dragged). */
+  composerHeight: number;
   /** Underline what the guide asks (lib/ai/questions.ts). */
   underlineQuestions: boolean;
   /** Shortcut id → binding, for the ones rebound in Settings. */
@@ -171,11 +189,16 @@ export const usePrefs = create<Prefs>()(
       lineHeight: 1.6,
       editorFont: "iA Writer Quattro",
       columnWidth: 720,
+      caretShape: "line",
+      caretColor: "accent",
+      caretAnimation: "blink",
       focusMode: false,
       typewriter: false,
+      typewriterPosition: 0.5,
       showWordCount: true,
       spellcheck: true,
       chatFontSize: 15,
+      composerHeight: 120,
       underlineQuestions: true,
       shortcuts: {},
       set: (key, value) => set({ [key]: value } as Partial<Prefs>),

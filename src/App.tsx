@@ -18,6 +18,7 @@ import { matchesDomEvent } from "./editor/shortcuts-core.js";
 import { createDocument, lastDocId, openDocument, refreshDocList } from "./lib/documents";
 import { loadSettings } from "./lib/settings";
 import { useApp, usePrefs } from "./lib/store";
+import { opensInZoteroHelper } from "./lib/zoteroHelper";
 
 function runAppShortcut(id: string): void {
   const app = useApp.getState();
@@ -30,9 +31,11 @@ function runAppShortcut(id: string): void {
       prefs.set("sidebarOpen", !prefs.sidebarOpen);
       break;
     case "toggleViewer": {
+      // The column: a work from Zotero that opens in Zotero Helper isn't
+      // brought into it.
       if (app.viewer) app.closeViewer();
       else {
-        const first = app.current?.sources.find((s) => s.hasFile);
+        const first = app.current?.sources.find((s) => s.hasFile && !opensInZoteroHelper(s, app.settings));
         if (first) app.openViewer(first.id, 1);
       }
       break;

@@ -10,17 +10,11 @@
 .doc-editor .cm-editor { flex: 1; height: 100%; background: transparent; }
 .doc-editor .cm-editor.cm-focused { outline: none; }
 .doc-editor .cm-scroller { font-family: var(--doc-font); font-size: var(--doc-font-size); line-height: var(--doc-line-height); padding: 8px 0 30vh; }
-.doc-editor .cm-content { max-width: var(--doc-column); margin: 0 auto; padding: 12px 32px; caret-color: var(--accent); }
+.doc-editor .cm-content { max-width: var(--doc-column); margin: 0 auto; padding: 12px 32px; }
 .doc-editor .cm-line { padding: 0; }
-.doc-editor .cm-cursor { border-left: 2px solid var(--accent); }
 .doc-editor .cm-selectionBackground, .doc-editor .cm-focused .cm-selectionBackground { background: var(--selection) !important; }
 .doc-editor .cm-placeholder { color: var(--muted); font-style: italic; }
-.doc-editor .cm-dropCursor { border-left: 2px solid var(--accent); }
 .cm-unfocused { opacity: 0.3; transition: opacity 0.3s; }
-.cm-typewriter .cm-scroller { padding-top: 40vh; padding-bottom: 50vh; }
-.doc-editor .cm-panels { background: var(--bg-chat); color: var(--fg); border-color: var(--border); font-family: var(--ui-font); font-size: 13px; }
-.doc-editor .cm-panels input, .doc-editor .cm-panels button { font-size: 13px; }
-.doc-editor .cm-searchMatch { background: var(--doc-highlight); }
 .doc-editor .cm-instance-highlight, .doc-editor .cm-selectionMatch { background: var(--accent-soft); }
 
 /* Suggest placement: the sentence a message would follow, lit briefly. */
@@ -37,3 +31,16 @@
 .menu-check small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
 .menu-check.disabled { cursor: default; opacity: 0.6; }
 .menu-check.disabled:hover { background: none; }
+/* The copy button's menu (CopyButton.tsx), opening under it. */
+.copy-split { position: relative; display: inline-flex; }
+.copy-menu { top: 34px; bottom: auto; left: auto; right: 0; min-width: 250px; }
+.copy-menu button { padding: 8px 10px; font-size: 13.5px; line-height: 1.35; }
+.copy-menu small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+/* Typewriter mode (editor/typewriter.ts): room above and below the text,
+   so any line can reach the dashed line, and the line itself — a strip to
+   grab, with the dashes drawn through its middle. */
+.doc-editor .cm-typewriter .cm-scroller { padding-top: var(--tw-top, 40vh); padding-bottom: 0; }
+.doc-editor .cm-typewriter .cm-content { padding-bottom: var(--tw-runway, 50vh); }
+.tw-line { position: absolute; left: 0; right: 0; z-index: 4; height: 7px; transform: translateY(-50%); cursor: row-resize; touch-action: none; }
+.tw-line::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; transform: translateY(-50%); background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 14px); opacity: 0.45; transition: opacity 0.15s, height 0.15s; }
+.tw-line:hover::before, .tw-line.dragging::before { opacity: 0.85; height: 2px; }

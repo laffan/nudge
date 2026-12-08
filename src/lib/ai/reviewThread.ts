@@ -9,7 +9,7 @@ import { choiceFor, modelOf } from "../settings";
 import { useApp } from "../store";
 import type { ChatMessage, NudgeDoc, Provider, Review, UseChoice } from "../types";
 import { buildPointChat } from "./context";
-import { deliver, exchange, LOCAL_REVIEW_TOKENS, withFallback } from "./chat";
+import { applyTo, exchange, finished, LOCAL_REVIEW_TOKENS, withFallback } from "./chat";
 
 export function threadOf(review: Review, item: number): ChatMessage[] {
   return review.threads?.[String(item)] ?? [];
@@ -43,20 +43,28 @@ async function reply(reviewId: string, item: number, choice: UseChoice): Promise
     const review = doc?.reviews.find((r) => r.id === reviewId);
     if (!doc || !review) return;
     const local = provider === "local" ? { nCtx: settings.localContext, replyTokens: LOCAL_REVIEW_TOKENS } : null;
-    const built = await buildPointChat(doc, review, item, local);
-    const got = await exchange(doc, built, provider, model, "review", { kind: "thread", thread: { reviewId, item }, status: "" }, LOCAL_REVIEW_TOKENS);
-    if (!got) return;
+    const got = await exchange(
+      doc,
+      () => buildPointChat(doc, review, item, local),
+      provider,
+      model,
+      "review",
+      { kind: "thread", thread: { reviewId, item }, status: "" },
+      LOCAL_REVIEW_TOKENS,
+    );
+    const content = finished(got.text, got.stop);
+    if (content === null) return;
     const msg: ChatMessage = {
       id: newId("msg"),
       role: "assistant",
-      content: got.content,
+      content,
       ts: Date.now(),
       provider,
       model: got.servedBy,
       usage: got.usage,
       costUsd: got.costUsd,
     };
-    await deliver(doc.id, (d) => withThread(d, reviewId, item, (t) => [...t, msg], got.costUsd));
+    await applyTo(doc.id, (d) => withThread(d, reviewId, item, (t) => [...t, msg], got.costUsd));
   });
 }
 

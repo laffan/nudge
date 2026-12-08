@@ -28,6 +28,7 @@ const DEFAULT_SETTINGS: Settings = {
   zoteroApiKey: "",
   zoteroLibraryId: "",
   zoteroLibraryType: "user",
+  zoteroOpenIn: "column",
   uses: {},
   provider: "local",
   anthropicApiKey: "",
@@ -138,9 +139,9 @@ export function browserSaveFile(id: string, bytes: ArrayBuffer): void {
 let stopped = false;
 
 const SCRIPT = [
-  "Thanks — that gives me a clear starting point. Before anything else: **who is this for**, and what do you want them to think or do once they've read it?",
-  "That's a useful distinction. Can you give me one concrete example from your own experience that shows it? A specific moment works better than a summary.",
-  "Good — that example could open the piece. Try dragging your last answer into the document and we'll build from it. What's the claim you want that example to support?",
+  "[[topic:Audience]] Thanks — that gives me a clear starting point. Before anything else: **who is this for**, and what do you want them to think or do once they've read it?",
+  "[[topic:A concrete example]] That's a useful distinction. Can you give me one concrete example from your own experience that shows it? A specific moment works better than a summary.",
+  "[[topic:The central claim]] Good — that example is specific. Does it belong in your draft as you wrote it? And what is the claim you want that example to support?",
 ];
 
 const DISCUSS = [
@@ -183,12 +184,25 @@ export async function browserStream(cmd: string, args: Record<string, unknown>, 
   const cite = quote ? ` Your first source puts it this way: [[cite:1:${m![1]}:${quote}]] — does that match your experience?` : "";
   const reviewing = req.system.startsWith("You review a draft");
   const discussing = req.system.startsWith("You reviewed");
+  // A snapshot's name (lib/snapshots.ts), and opening a folder's files when
+  // the writer asks about them (lib/ai/folderContext.ts), as a model would.
+  const scripted = (t: string) => browserReply(t, onEvent, req.model);
+  if (req.system.startsWith("You name a saved conversation")) return scripted("Earlier goal, before the change");
+  const folder = /## Source (\d+)\. Folder:[\s\S]*?\n- ([^·\n]+?) ·/.exec(req.system);
+  const lastWords = req.messages[req.messages.length - 1]?.content ?? "";
+  if (folder && !req.system.includes("### Open file:") && /\b(folder|files?|notes)\b/i.test(lastWords.split("</document>").pop() ?? "")) {
+    return scripted(`[[topic:The folder]] [[load:${folder[1]}:${folder[2].trim()}]]`);
+  }
   const draft = /<document>\n([\s\S]*?)\n<\/document>/.exec(req.messages[req.messages.length - 1]?.content ?? "")?.[1] ?? "";
   const text = reviewing
     ? `${seenLine(draft)}\n${reviewScript(draft)}\n\n_(This is a scripted review: the browser preview has no model.)_`
     : discussing
       ? `${DISCUSS[(turn - 1) % DISCUSS.length]}\n\n_(A scripted reply from ${req.model || "the reviewer"}: the browser preview has no model.)_`
       : `${SCRIPT[turn % SCRIPT.length]}${turn === 0 ? cite : ""}\n\n_(This is a scripted reply: the browser preview has no model.)_`;
+  return browserReply(text, onEvent, req.model);
+}
+
+async function browserReply(text: string, onEvent: (e: unknown) => void, model: string): Promise<void> {
   const send = (e: StreamEvent) => onEvent(e);
   send({ type: "status", message: "Thinking…" });
   await new Promise((r) => setTimeout(r, 300));
@@ -201,7 +215,7 @@ export async function browserStream(cmd: string, args: Record<string, unknown>, 
     type: "done",
     usage: { inputTokens: 1200, outputTokens: text.length >> 2, cachedInputTokens: 0, cacheWriteTokens: 0 },
     // As the app would: the model asked for, so its cost can be estimated.
-    model: req.model || "preview",
+    model: model || "preview",
     stop: stopped ? "stopped" : "end_turn",
   });
 }

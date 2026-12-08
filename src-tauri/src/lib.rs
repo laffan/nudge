@@ -5,6 +5,7 @@
 mod ai;
 mod downloads;
 mod error;
+mod folders;
 #[cfg(target_os = "ios")]
 mod ios;
 mod settings;
@@ -147,6 +148,16 @@ fn load_source_text(state: State<'_, AppState>, id: String) -> Result<Option<Val
 #[tauri::command]
 fn delete_source(state: State<'_, AppState>, id: String) -> Result<()> {
     storage::delete_source(&state.data_dir, &id)
+}
+
+#[tauri::command]
+fn list_folder(path: String) -> Result<folders::FolderListing> {
+    folders::list_folder(&path)
+}
+
+#[tauri::command]
+fn read_folder_file(root: String, path: String) -> Result<Response> {
+    Ok(Response::new(folders::read_folder_file(&root, &path)?))
 }
 
 #[tauri::command]
@@ -308,6 +319,8 @@ pub fn run() {
             load_source_text,
             delete_source,
             write_text_file,
+            list_folder,
+            read_folder_file,
             zotero_verify,
             zotero_collections,
             zotero_search,

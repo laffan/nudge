@@ -166,6 +166,12 @@ export const PdfIcon = ({ size }: P) => (
   </Svg>
 );
 
+export const FolderIcon = ({ size }: P) => (
+  <Svg size={size}>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </Svg>
+);
+
 export const SearchIcon = ({ size }: P) => (
   <Svg size={size}>
     <circle cx="11" cy="11" r="6" />
@@ -183,6 +189,13 @@ export const EyeIcon = ({ size }: P) => (
   <Svg size={size}>
     <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
     <circle cx="12" cy="12" r="3" />
+  </Svg>
+);
+
+export const EyeOffIcon = ({ size }: P) => (
+  <Svg size={size}>
+    <path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.9 3.8M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.5 9.5 0 0 0 5-1.5" />
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
   </Svg>
 );
 

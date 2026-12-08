@@ -2,20 +2,25 @@
 // ==highlights== and %%comments%%), Hush's keyboard shortcuts and writing
 // modes, and one addition of Nudge's own — words dragged in from the
 // conversation land where they are dropped, as a paragraph of their own
-// when dropped between paragraphs.
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+// when dropped between paragraphs. The conversation's composer is the same
+// editor (createComposer), so answering feels like writing.
+import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
 import { drawSelection, dropCursor, EditorView, keymap, placeholder } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { defaultKeymap, history, historyKeymap, indentWithTab, insertNewlineAndIndent } from "@codemirror/commands";
+import { insertNewlineContinueMarkup, markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import { CommentExtension, HighlightExtension, commentMarkTag, commentTag, highlightMarkTag, highlightTag } from "./markdown-extensions.js";
 import { moveLineKeymap } from "./move-line.js";
 import { wrapOnSelection } from "./wrap-on-selection.js";
 import { instanceHighlightField } from "./select-instance-highlight.js";
-import { focusMode, typewriterMode } from "./modes";
+import { focusMode } from "./modes";
+import { typewriterMode } from "./typewriter";
 import { placementFlash } from "./placement";
+import { steadyClickFocus } from "./click-focus";
+import { quickFind } from "./quick-find";
+import { caretRest } from "./caret";
+import { googleDocPaste } from "./google-doc-paste";
 import { SHORTCUTS, bindingOf } from "./shortcuts";
 import { toCodeMirrorKey } from "./shortcuts-core.js";
 
@@ -123,55 +128,103 @@ const textAttributes = (spellcheck: boolean) =>
     autocapitalize: "sentences",
   });
 
+interface Parts {
+  keys: Compartment;
+  spelling: Compartment;
+  focus: Compartment;
+}
+
+/** What the document and the conversation's composer share: the same
+ *  Markdown, shortcuts, formatting, find, paste, caret and focus mode. */
+function writing(parts: Parts, hint: string, onChange: (text: string) => void, opts: { shortcuts: Record<string, string>; focus: boolean; spellcheck: boolean }): Extension[] {
+  return [
+    history(),
+    drawSelection(),
+    dropCursor(),
+    EditorView.lineWrapping,
+    EditorState.allowMultipleSelections.of(true),
+    markdown({ base: markdownLanguage, extensions: [CommentExtension, HighlightExtension] }),
+    syntaxHighlighting(markdownStyle),
+    quickFind(),
+    instanceHighlightField,
+    wrapOnSelection,
+    snippetDrop,
+    googleDocPaste,
+    steadyClickFocus,
+    caretRest,
+    placeholder(hint),
+    // Hush's shortcuts first, so they win over CodeMirror's defaults
+    // where both claim a key (⌘←, ⌘→, ⌘⌫…).
+    parts.keys.of(shortcutKeymap(opts.shortcuts)),
+    keymap.of([...baseKeymap, ...historyKeymap, indentWithTab]),
+    parts.focus.of(opts.focus ? focusMode : []),
+    EditorView.updateListener.of((u) => {
+      if (u.docChanged) onChange(u.state.doc.toString());
+    }),
+    parts.spelling.of(textAttributes(opts.spellcheck)),
+  ];
+}
+
 export function createEditor(
   parent: HTMLElement,
   content: string,
   onChange: (text: string) => void,
   opts: { shortcuts: Record<string, string>; focus: boolean; typewriter: boolean; spellcheck: boolean },
 ): EditorHandles {
-  const keys = new Compartment();
-  const spelling = new Compartment();
-  const focus = new Compartment();
+  const parts = { keys: new Compartment(), spelling: new Compartment(), focus: new Compartment() };
   const typewriter = new Compartment();
   const view = new EditorView({
     parent,
     state: EditorState.create({
       doc: content,
       extensions: [
-        history(),
-        drawSelection(),
-        dropCursor(),
-        EditorView.lineWrapping,
-        EditorState.allowMultipleSelections.of(true),
-        markdown({ base: markdownLanguage, extensions: [CommentExtension, HighlightExtension] }),
-        syntaxHighlighting(markdownStyle),
-        search({ top: true }),
-        instanceHighlightField,
-        wrapOnSelection,
-        snippetDrop,
-        placeholder("Your document. Write here, or drag your own words across from the conversation."),
-        // Hush's shortcuts first, so they win over CodeMirror's defaults
-        // where both claim a key (⌘←, ⌘→, ⌘⌫…).
-        keys.of(shortcutKeymap(opts.shortcuts)),
-        keymap.of([...baseKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
-        focus.of(opts.focus ? focusMode : []),
+        writing(parts, "Your document. Write here, or drag your own words across from the conversation.", onChange, opts),
         typewriter.of(opts.typewriter ? typewriterMode : []),
-        EditorView.updateListener.of((u) => {
-          if (u.docChanged) onChange(u.state.doc.toString());
-        }),
-        spelling.of(textAttributes(opts.spellcheck)),
         placementFlash,
       ],
     }),
   });
   return {
     view,
-    setShortcuts: (o) => view.dispatch({ effects: keys.reconfigure(shortcutKeymap(o)) }),
+    setShortcuts: (o) => view.dispatch({ effects: parts.keys.reconfigure(shortcutKeymap(o)) }),
     setModes: (f, t) =>
       view.dispatch({
-        effects: [focus.reconfigure(f ? focusMode : []), typewriter.reconfigure(t ? typewriterMode : [])],
+        effects: [parts.focus.reconfigure(f ? focusMode : []), typewriter.reconfigure(t ? typewriterMode : [])],
       }),
-    setSpellcheck: (on) => view.dispatch({ effects: spelling.reconfigure(textAttributes(on)) }),
+    setSpellcheck: (on) => view.dispatch({ effects: parts.spelling.reconfigure(textAttributes(on)) }),
+  };
+}
+
+/** The conversation's composer: the document's editor in all but
+ *  typewriter mode (which needs a page of room) and its links to the
+ *  conversation. ↩ sends (`onSend`, which says whether it took the text);
+ *  ⇧↩ starts a new line, as ↩ does in the document. */
+export function createComposer(
+  parent: HTMLElement,
+  onChange: (text: string) => void,
+  onSend: (text: string) => boolean,
+  opts: { shortcuts: Record<string, string>; focus: boolean; spellcheck: boolean; hint: string },
+): EditorHandles {
+  const parts = { keys: new Compartment(), spelling: new Compartment(), focus: new Compartment() };
+  const send = (view: EditorView) => {
+    if (onSend(view.state.doc.toString())) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "" } });
+    return true;
+  };
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      extensions: [
+        Prec.highest(keymap.of([{ key: "Enter", run: send }, { key: "Shift-Enter", run: (v) => insertNewlineContinueMarkup(v) || insertNewlineAndIndent(v) }])),
+        writing(parts, opts.hint, onChange, opts),
+        EditorView.contentAttributes.of({ id: "chat-composer", "aria-label": "Your answer" }),
+      ],
+    }),
+  });
+  return {
+    view,
+    setShortcuts: (o) => view.dispatch({ effects: parts.keys.reconfigure(shortcutKeymap(o)) }),
+    setModes: (f) => view.dispatch({ effects: parts.focus.reconfigure(f ? focusMode : []) }),
+    setSpellcheck: (on) => view.dispatch({ effects: parts.spelling.reconfigure(textAttributes(on)) }),
   };
 }
 
